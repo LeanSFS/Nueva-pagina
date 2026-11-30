@@ -81,7 +81,7 @@ export const SERVICES: Service[] = [
       suv: 45000,
       pickup: 50000
     },
-    duration: 60
+    duration: 180
   },
   {
     id: 'tapizados_cuero',

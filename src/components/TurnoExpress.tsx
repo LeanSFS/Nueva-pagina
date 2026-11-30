@@ -28,7 +28,10 @@ import {
   firestoreService, 
   CatalogService, 
   CatalogVehicle,
-  DomicilioConfig
+  DomicilioConfig,
+  getOfferedBlocksForDate,
+  getNextBlockInSameShift,
+  calculateBlockedSlotsForStart
 } from '../services/firestoreService.ts';
 import { 
   fetchSlots, 
@@ -202,20 +205,26 @@ export default function TurnoExpress({
   const totalDuration = useMemo(() => {
     if (selectedServices.length === 0) return 60;
     
-    // Calibración de equipo x2: Combo / Full (Exterior + Interior) dura exactamente 120 min (2hs)
+    // Bloques unificados de verano (2hs por bloque):
+    // - Servicios individuales o Pack Full (Exterior + Interior): 1 bloque (hasta 120 min)
+    // - Tapizados de tela o combinaciones > 2hs: 2 bloques consecutivos (4hs)
     const hasExterior = selectedServices.includes('lavado_exterior') || selectedServices.some(s => s.toLowerCase().includes('exterior'));
     const hasInterior = selectedServices.includes('detallado_interior') || selectedServices.some(s => s.toLowerCase().includes('interior'));
     const hasFull = selectedServices.some(s => s.toLowerCase().includes('full') || s.toLowerCase().includes('combo'));
+    const hasTapizadosTela = selectedServices.includes('tapizados_tela') || selectedServices.some(s => s.toLowerCase().includes('tapizados_tela'));
     
     if ((hasExterior && hasInterior) || hasFull) {
       let dur = 120;
-      if (selectedServices.includes('tapizados_tela')) dur += 60;
+      if (hasTapizadosTela) dur = 240;
       if (selectedServices.includes('limpieza_techo')) dur += 45;
       if (selectedServices.includes('tapizados_cuero')) dur += 45;
       return dur;
     }
 
     return selectedServices.reduce((total, sId) => {
+      if (sId === 'tapizados_tela' || sId.toLowerCase().includes('tapizados_tela')) {
+        return total + 180;
+      }
       const srv = activeServices.find(s => s.id === sId);
       const defaultDuration = SERVICES.find(st => st.id === sId)?.duration || 60;
       const srvDur = (srv?.duration && srv.duration <= 60) ? srv.duration : defaultDuration;
@@ -256,96 +265,26 @@ export default function TurnoExpress({
   };
 
   const getDayOfferedSlots = useCallback((fechaStr?: string): string[] => {
-    if (!fechaStr) {
-      return ['07:00', '08:00', '09:00', '10:00', '12:00', '14:00', '15:00', '16:00', '17:00', '18:00'];
-    }
-    const [yr, mo, da] = fechaStr.split('-').map(Number);
-    const dayOfWeek = new Date(yr, mo - 1, da).getDay();
-    if (dayOfWeek === 1) {
-      return ['12:00', '15:00', '17:00'];
-    }
-    if (dayOfWeek === 6) {
-      return ['08:00', '10:00', '12:00', '14:00', '16:00', '18:00'];
-    }
-    return ['07:00', '08:00', '09:00', '12:00', '15:00', '17:00'];
+    return getOfferedBlocksForDate(fechaStr);
   }, []);
 
   const getBlockedSlotsList = useCallback((startHour: string, durationMinutes: number, fechaStr?: string) => {
-    if (fechaStr) {
-      const [yr, mo, da] = fechaStr.split('-').map(Number);
-      const dayOfWeek = new Date(yr, mo - 1, da).getDay();
-      if (dayOfWeek === 6) {
-        // En sábado los turnos son bloques estructurados independientes (08:00, 10:00, 12:00, 14:00, 16:00, 18:00)
-        // Reservar un turno bloquea únicamente dicho turno para permitir el desbloqueo dinámico del turno complementario.
-        return [startHour];
-      }
-      // Días de semana (excepto martes): 15:00 y 17:00 son bloques estructurados independientes de 2 horas en equipo
-      if (dayOfWeek !== 2) {
-        if (startHour === '15:00') return ['15:00'];
-        if (startHour === '17:00') return ['17:00'];
-      }
-    }
-    const [h, m] = startHour.split(':').map(Number);
-    const startMins = h * 60 + (m || 0);
-    const endMins = startMins + (durationMinutes || 60);
-    const blocked: string[] = [];
+    return calculateBlockedSlotsForStart(startHour, durationMinutes, fechaStr);
+  }, []);
 
-    // Check overlapping offered slots for that day
-    const offered = getDayOfferedSlots(fechaStr);
-    for (const slot of offered) {
-      const [slotH, slotM] = slot.split(':').map(Number);
-      const sMins = slotH * 60 + (slotM || 0);
-      if (sMins >= startMins && sMins < endMins) {
-        blocked.push(slot);
-      }
-    }
-    return blocked.length > 0 ? blocked : [startHour];
-  }, [getDayOfferedSlots]);
-
-  const isStartSlotAvailableForDuration = useCallback((startStr: string, freeSlots: string[], durationMinutes: number, fechaStr?: string) => {
-    // 1. Debe estar presente en los turnos disponibles
+  const isStartSlotAvailableForDuration = useCallback((startStr: string, freeSlots: string[], durationMinutes: number, _fechaStr?: string) => {
     if (!freeSlots.includes(startStr)) return false;
 
-    if (!fechaStr) return true;
-
-    const [yr, mo, da] = fechaStr.split('-').map(Number);
-    const dayOfWeek = new Date(yr, mo - 1, da).getDay();
-
-    // 2. SÁBADOS:
-    // Los turnos del sábado (08:00, 12:00, 16:00 o dinámicos 10:00, 14:00, 18:00)
-    // son bloques de trabajo diseñados para admitir los servicios.
-    if (dayOfWeek === 6) {
+    const blocksNeeded = durationMinutes > 120 ? 2 : 1;
+    if (blocksNeeded === 1) {
       return true;
     }
 
-    // 3. DÍAS HÁBILES (excepto martes): 15:00 y 17:00 son bloques independientes de 2 horas de tarde en equipo
-    if (dayOfWeek !== 2) {
-      if (startStr === '15:00' && freeSlots.includes('15:00')) return true;
-      if (startStr === '17:00' && freeSlots.includes('17:00')) return true;
-    }
-
-    const [startH, startM] = startStr.split(':').map(Number);
-    const startMins = startH * 60 + (startM || 0);
-    const endMins = startMins + durationMinutes;
-
-    // 4. Horario límite laboral de cierre: 19:30 en días hábiles
-    const maxEndMins = 19 * 60 + 30;
-    if (endMins > maxEndMins) return false;
-
-    // 5. Comprobar colisión únicamente contra los turnos que realmente ofrece la agenda de ese día.
-    const offeredSlots = getDayOfferedSlots(fechaStr);
-    const overlappingOfferedSlots = offeredSlots.filter(slotStr => {
-      const [sh, sm] = slotStr.split(':').map(Number);
-      const slotMins = sh * 60 + (sm || 0);
-      return slotMins >= startMins && slotMins < endMins;
-    });
-
-    if (overlappingOfferedSlots.length === 0) {
-      return true;
-    }
-
-    return overlappingOfferedSlots.every(slot => freeSlots.includes(slot));
-  }, [getDayOfferedSlots]);
+    // Trabajos largos / Tapizados (2 bloques = 4hs) dentro de la misma franja (mañana o tarde)
+    const nextSlot = getNextBlockInSameShift(startStr);
+    if (!nextSlot) return false;
+    return freeSlots.includes(nextSlot);
+  }, []);
 
   // Filtered available slots & dates
   const filteredSlotsData = useMemo(() => {
@@ -808,10 +747,10 @@ export default function TurnoExpress({
                     <span className="text-sm font-display font-black text-white block">
                       {dayAndMonth || item.str.split('-')[2]}
                     </span>
-                    <span className={`text-[10px] font-bold px-1.5 py-0.2 rounded-full ${
+                    <span className={`text-[10px] font-bold px-1.5 py-0.5 rounded-md ${
                       item.slotsCount > 0 ? 'bg-emerald-500/20 text-emerald-300' : 'bg-red-500/20 text-red-400'
                     }`}>
-                      {item.slotsCount > 0 ? `${item.slotsCount} libres` : 'Lleno'}
+                      {item.slotsCount > 0 ? `${item.slotsCount} ${item.slotsCount === 1 ? 'libre' : 'libres'}` : 'Lleno'}
                     </span>
                   </button>
                 );
@@ -821,9 +760,16 @@ export default function TurnoExpress({
 
           {/* Time Slots Grid */}
           <div className="bg-zinc-900/50 border border-white/10 rounded-2xl p-4">
-            <span className="text-[11px] font-bold uppercase tracking-wider text-zinc-400 block mb-3">
-              Horarios de inicio disponibles:
-            </span>
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1 mb-3">
+              <span className="text-[11px] font-bold uppercase tracking-wider text-zinc-400">
+                Horarios de inicio disponibles (Verano: 07:30–13:30 y 17:00–21:00):
+              </span>
+              {totalDuration > 120 && (
+                <span className="text-[10px] font-bold text-amber-400">
+                  ⏱️ Reserva 2 bloques seguidos (4hs)
+                </span>
+              )}
+            </div>
 
             {availableTimesForSelectedDate.length === 0 ? (
               <div className="text-center py-6 text-zinc-500 text-xs">

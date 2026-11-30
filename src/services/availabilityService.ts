@@ -76,11 +76,20 @@ export async function fetchSlots(forceRefresh = false): Promise<TimeSlot[]> {
     // 1. Get taken / blocked slots from Firestore
     const takenList = await firestoreService.getPublicTakenSlots();
     
-    // Create query lookup set: "YYYY-MM-DD_HH:MM"
-    const busySlots = new Set<string>();
+    // Create query lookup map by date: fecha -> Set<HH:MM>
+    const busyByDate = new Map<string, string[]>();
     takenList.forEach(ts => {
-      busySlots.add(`${ts.fecha}_${ts.hora}`);
+      const list = busyByDate.get(ts.fecha) || [];
+      if (!list.includes(ts.hora)) {
+        list.push(ts.hora);
+      }
+      busyByDate.set(ts.fecha, list);
     });
+
+    const toMins = (timeStr: string) => {
+      const [h, m] = timeStr.split(':').map(Number);
+      return h * 60 + (m || 0);
+    };
 
     const slotsResult: TimeSlot[] = [];
 
@@ -98,7 +107,7 @@ export async function fetchSlots(forceRefresh = false): Promise<TimeSlot[]> {
       d.setDate(today.getDate() + i);
 
       const dayOfWeek = d.getDay();
-      // Skips Sundays (assuming Sunday is closed)
+      // Domingo cerrado
       if (dayOfWeek === 0) {
         continue;
       }
@@ -109,98 +118,49 @@ export async function fetchSlots(forceRefresh = false): Promise<TimeSlot[]> {
       const fechaStr = `${year}-${month}-${day}`;
       const isToday = fechaStr === todayStr;
 
-      let dTimes: string[] = [];
+      // HORARIO UNIFICADO DE VERANO (bloques de 2hs, corte por calor 13:30 a 17:00)
+      // Lunes: desde mediodía (11:30, 17:00, 19:00)
+      // Martes a Sábado: unificado (07:30, 09:30, 11:30, 17:00, 19:00)
+      const dTimes: string[] =
+        dayOfWeek === 1
+          ? ['11:30', '17:00', '19:00']
+          : ['07:30', '09:30', '11:30', '17:00', '19:00'];
 
-      // 1. SÁBADOS (dayOfWeek === 6): Dinámicos en parejas
-      // Base: 08:00, 12:00, 16:00.
-      // Desbloqueo de 10:00, 14:00, 18:00 al ocuparse sus turnos base.
-      if (dayOfWeek === 6) {
-        dTimes = ['08:00', '12:00', '16:00'];
-        const baseBookedCount = ['08:00', '12:00', '16:00'].filter(t => busySlots.has(`${fechaStr}_${t}`)).length;
-        if (baseBookedCount >= 2) {
-          dTimes.push('10:00', '14:00', '18:00');
-        } else {
-          if (busySlots.has(`${fechaStr}_08:00`)) {
-            dTimes.push('10:00');
-          }
-          if (busySlots.has(`${fechaStr}_12:00`)) {
-            dTimes.push('14:00');
-          }
-          if (busySlots.has(`${fechaStr}_16:00`)) {
-            dTimes.push('18:00');
-          }
-        }
-      } 
-      // 2. LUNES (dayOfWeek === 1): Disponibilidad únicamente a partir de las 12:00
-      else if (dayOfWeek === 1) {
-        dTimes = ['12:00', '15:00'];
-        if (busySlots.has(`${fechaStr}_15:00`) || busySlots.has(`${fechaStr}_12:00`)) {
-          dTimes.push('17:00');
-        }
-      } 
-      // 3. MARTES (dayOfWeek === 2):
-      // Mostrar 15:00 y 17:00; al reservarse uno, se bloquea el otro
-      else if (dayOfWeek === 2) {
-        dTimes = ['07:00', '08:00', '09:00', '12:00', '15:00', '17:00'];
-      }
-      // 4. MIÉRCOLES A VIERNES (dayOfWeek 3 a 5):
-      // Turnos base (3 autos al día trabajando solo): mañana (07:00/08:00/09:00), mediodía (12:00) y tarde (15:00).
-      // El 4to turno (17:00) se desbloquea dinámicamente cuando se reserva el turno de las 15:00 o los turnos base.
-      else {
-        dTimes = ['07:00', '08:00', '09:00', '12:00', '15:00'];
-        const morningBooked = busySlots.has(`${fechaStr}_07:00`) || busySlots.has(`${fechaStr}_08:00`) || busySlots.has(`${fechaStr}_09:00`);
-        const noonBooked = busySlots.has(`${fechaStr}_12:00`);
-        const afternoonBooked = busySlots.has(`${fechaStr}_15:00`);
+      const dayBusyHours = busyByDate.get(fechaStr) || [];
 
-        if (afternoonBooked || (morningBooked && noonBooked)) {
-          dTimes.push('17:00');
-        }
-      }
-
-      // Copia de slots ocupados para procesar reglas exclusivas del día
-      const dayBusySlots = new Set(busySlots);
-
-      // REGLA: Martes por la tarde -> SOLO UN TURNO DE TARDE
-      // Al reservarse uno (15 o 17), el otro se bloquea automáticamente
-      if (dayOfWeek === 2) {
-        if (dayBusySlots.has(`${fechaStr}_15:00`)) {
-          dayBusySlots.add(`${fechaStr}_17:00`);
-        }
-        if (dayBusySlots.has(`${fechaStr}_17:00`)) {
-          dayBusySlots.add(`${fechaStr}_15:00`);
-        }
-      }
-
-      // REGLA: Mismo Día (isToday) -> SOLO UN TURNO DE TARDE (anticipación de 1 día para equipo)
-      if (isToday) {
-        if (dayBusySlots.has(`${fechaStr}_15:00`)) {
-          dayBusySlots.add(`${fechaStr}_17:00`);
-        }
-        if (dayBusySlots.has(`${fechaStr}_17:00`)) {
-          dayBusySlots.add(`${fechaStr}_15:00`);
-        }
-      }
-
-      // Ordenar horarios cronológicamente
-      dTimes.sort((a, b) => a.localeCompare(b));
-
-      // Filter possible slots checking if they are busy or in the past
+      // Filter possible slots checking if they are busy (exact match or legacy overlap) or in the past
       const availableSlots = dTimes.filter(time => {
-        const lookupKey = `${fechaStr}_${time}`;
-        
         // If it's today in Argentina, hide slots that have already passed or are too close
         if (isToday) {
           const [hour, minute] = time.split(':').map(Number);
           const currentHour = today.getHours();
           const currentMinute = today.getMinutes();
-          
+          const slotTotalMins = hour * 60 + minute;
+          const nowTotalMins = currentHour * 60 + currentMinute;
+
           // Require at least 30 minutes in advance to book today
-          if (hour < currentHour || (hour === currentHour && minute <= currentMinute + 30)) {
+          if (slotTotalMins <= nowTotalMins + 30) {
             return false;
           }
         }
 
-        return !dayBusySlots.has(lookupKey);
+        // Exact block match
+        if (dayBusyHours.includes(time)) {
+          return false;
+        }
+
+        // Protect against overlapping any existing legacy booking on this date
+        // Each unified block covers [blockStart, blockStart + 120)
+        // A legacy slot occupies at least [busyStart, busyStart + 60)
+        const blockStart = toMins(time);
+        const blockEnd = blockStart + 120;
+        const hasOverlap = dayBusyHours.some(busyTime => {
+          const busyStart = toMins(busyTime);
+          const busyEnd = busyStart + 60;
+          return busyStart < blockEnd && busyEnd > blockStart;
+        });
+
+        return !hasOverlap;
       });
 
       slotsResult.push({

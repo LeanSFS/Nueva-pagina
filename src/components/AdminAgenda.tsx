@@ -91,8 +91,8 @@ export default function AdminAgenda({
   const [mbVehicle, setMbVehicle] = useState('auto');
   const [mbService, setMbService] = useState('Lavado Exterior Artesanal');
   const [mbDate, setMbDate] = useState(filterDate);
-  const [mbTime, setMbTime] = useState('09:00');
-  const [mbDurationHours, setMbDurationHours] = useState('1.5');
+  const [mbTime, setMbTime] = useState('07:30');
+  const [mbDurationHours, setMbDurationHours] = useState('2');
   const [mbPrice, setMbPrice] = useState('');
   const [mbNotes, setMbNotes] = useState('');
   const [mbModalidad, setMbModalidad] = useState<'taller' | 'domicilio'>('taller');
@@ -295,13 +295,10 @@ export default function AdminAgenda({
     if (dayOfWeek === 0) {
       return []; // Domingo cerrado
     }
-    if (dayOfWeek === 6) {
-      return ['08:00', '10:00', '12:00', '14:00', '16:00', '18:00'];
-    }
     if (dayOfWeek === 1) {
-      return ['12:00', '15:00', '17:00'];
+      return ['11:30', '17:00', '19:00']; // Lunes desde mediodía
     }
-    return ['07:00', '08:00', '09:00', '12:00', '15:00', '17:00'];
+    return ['07:30', '09:30', '11:30', '17:00', '19:00']; // Martes a Sábado unificados
   };
 
   const possibleTimes = useMemo(() => getPossibleTimesForDate(filterDate), [filterDate]);
@@ -783,7 +780,7 @@ export default function AdminAgenda({
             <button 
               onClick={() => {
                 setMbDate(filterDate);
-                setMbTime('09:00');
+                setMbTime('07:30');
                 setShowManualBookingModal(true);
               }}
               className="flex items-center gap-2 px-4 py-2.5 bg-emerald-500 hover:bg-emerald-400 text-slate-950 rounded-xl text-xs font-black uppercase tracking-wider transition-all shadow-lg shadow-emerald-500/20 cursor-pointer"
@@ -1969,7 +1966,7 @@ export default function AdminAgenda({
                       onChange={(e) => setMbTime(e.target.value)}
                       className="w-full bg-slate-950 border border-white/10 rounded-xl px-3 py-2 text-xs text-white outline-none focus:border-emerald-500"
                     >
-                      {['07:00', '08:00', '09:00', '10:00', '11:00', '12:00', '13:00', '14:00', '15:00', '16:00', '17:00', '18:00'].map(h => (
+                      {['07:30', '09:30', '11:30', '17:00', '19:00'].map(h => (
                         <option key={h} value={h}>{h} hs</option>
                       ))}
                     </select>
@@ -2001,11 +1998,8 @@ export default function AdminAgenda({
                       onChange={(e) => setMbDurationHours(e.target.value)}
                       className="w-full bg-slate-950 border border-white/10 rounded-xl px-3 py-2 text-xs text-white outline-none focus:border-emerald-500"
                     >
-                      <option value="1">1 hora (1 módulo)</option>
-                      <option value="1.5">1.5 horas (2 módulos)</option>
-                      <option value="2">2 horas (2 módulos)</option>
-                      <option value="3">3 horas (3 módulos - Combo Full)</option>
-                      <option value="4">4 horas (4 módulos - Detallado)</option>
+                      <option value="2">2 horas (1 bloque estándar)</option>
+                      <option value="4">4 horas (2 bloques - Tapizados / Largo)</option>
                     </select>
                   </div>
                 </div>

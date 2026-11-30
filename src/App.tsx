@@ -40,7 +40,16 @@ import { SERVICES, VEHICLES, BASE_PRICES, TYPE_EXTRA, ABONO_MENSUAL } from './co
 import { VehicleType, ServiceKey } from './types.ts';
 import { fetchSlots, createBooking, TimeSlot } from './services/availabilityService.ts';
 import { metricsService } from './services/metricsService.ts';
-import { firestoreService, CatalogService, CatalogVehicle, GalleryPhoto, DomicilioConfig } from './services/firestoreService.ts';
+import {
+  firestoreService,
+  CatalogService,
+  CatalogVehicle,
+  GalleryPhoto,
+  DomicilioConfig,
+  getOfferedBlocksForDate,
+  getNextBlockInSameShift,
+  calculateBlockedSlotsForStart
+} from './services/firestoreService.ts';
 import { telegramService } from './services/telegramService.ts';
 import { GlowCard } from './components/GlowCard.tsx';
 import { AIKnowledgeContent } from './components/AIKnowledgeContent.tsx';
@@ -807,67 +816,36 @@ export default function App() {
   };
 
   const getDayOfferedSlots = useCallback((fechaStr?: string): string[] => {
-    if (!fechaStr) {
-      return ['07:00', '08:00', '09:00', '10:00', '12:00', '14:00', '15:00', '16:00', '17:00', '18:00'];
-    }
-    const [y, m, d] = fechaStr.split('-').map(Number);
-    const dayOfWeek = new Date(y, m - 1, d).getDay();
-    if (dayOfWeek === 1) {
-      return ['12:00', '15:00', '17:00'];
-    }
-    if (dayOfWeek === 6) {
-      return ['08:00', '10:00', '12:00', '14:00', '16:00', '18:00'];
-    }
-    return ['07:00', '08:00', '09:00', '12:00', '15:00', '17:00'];
+    return getOfferedBlocksForDate(fechaStr);
   }, []);
 
   const getBlockedSlotsList = useCallback((startHour: string, durationMinutes: number, fechaStr?: string) => {
-    if (fechaStr) {
-      const [y, m, d] = fechaStr.split('-').map(Number);
-      const dayOfWeek = new Date(y, m - 1, d).getDay();
-      if (dayOfWeek === 6) {
-        // En sábado los turnos son bloques estructurados independientes (08:00, 10:00, 12:00, 14:00, 16:00, 18:00)
-        // Reservar un turno bloquea únicamente dicho turno para permitir el desbloqueo dinámico del turno complementario.
-        return [startHour];
-      }
-      // Días de semana (excepto martes): 15:00 y 17:00 son bloques estructurados independientes de 2 horas en equipo
-      if (dayOfWeek !== 2) {
-        if (startHour === '15:00') return ['15:00'];
-        if (startHour === '17:00') return ['17:00'];
-      }
-    }
-    const startMins = timeToMins(startHour);
-    const endMins = startMins + (durationMinutes || 60);
-    const blocked: string[] = [];
-    
-    // Check overlapping offered slots for that day
-    const offered = getDayOfferedSlots(fechaStr);
-    for (const slot of offered) {
-      const sMins = timeToMins(slot);
-      if (sMins >= startMins && sMins < endMins) {
-        blocked.push(slot);
-      }
-    }
-    return blocked.length > 0 ? blocked : [startHour];
-  }, [getDayOfferedSlots]);
+    return calculateBlockedSlotsForStart(startHour, durationMinutes, fechaStr);
+  }, []);
 
   const totalDuration = useMemo(() => {
     if (selectedServices.length === 0) return 60;
     
-    // Calibración de equipo x2: Combo / Full (Exterior + Interior) dura exactamente 120 min (2hs)
+    // Bloques unificados de verano (2hs por bloque):
+    // - Servicios individuales o Pack Full (Exterior + Interior): 1 bloque (hasta 120 min)
+    // - Tapizados de tela o combinaciones que superan 2hs: 2 bloques consecutivos (4hs)
     const hasExterior = selectedServices.includes('lavado_exterior') || selectedServices.some(s => s.toLowerCase().includes('exterior'));
     const hasInterior = selectedServices.includes('detallado_interior') || selectedServices.some(s => s.toLowerCase().includes('interior'));
     const hasFull = selectedServices.some(s => s.toLowerCase().includes('full') || s.toLowerCase().includes('combo'));
+    const hasTapizadosTela = selectedServices.includes('tapizados_tela') || selectedServices.some(s => s.toLowerCase().includes('tapizados_tela'));
     
     if ((hasExterior && hasInterior) || hasFull) {
       let dur = 120;
-      if (selectedServices.includes('tapizados_tela')) dur += 60;
+      if (hasTapizadosTela) dur = 240;
       if (selectedServices.includes('limpieza_techo')) dur += 45;
       if (selectedServices.includes('tapizados_cuero')) dur += 45;
       return dur;
     }
 
     return selectedServices.reduce((total, sId) => {
+      if (sId === 'tapizados_tela' || sId.toLowerCase().includes('tapizados_tela')) {
+        return total + 180;
+      }
       const srv = activeServices.find(s => s.id === sId);
       const defaultDuration = SERVICES.find(st => st.id === sId)?.duration || 60;
       const srvDur = (srv?.duration && srv.duration <= 60) ? srv.duration : defaultDuration;
@@ -875,50 +853,22 @@ export default function App() {
     }, 0);
   }, [selectedServices, activeServices]);
 
-  // Helper to check if a start time can fit the required duration given available free slots on that day
-  const isStartSlotAvailableForDuration = useCallback((startStr: string, freeSlots: string[], durationMinutes: number, fechaStr?: string) => {
-    // 1. Debe estar presente en los turnos disponibles
+  // Helper to check if a start time can fit 1 block (≤ 2h) or 2 consecutive blocks in the same shift (> 2h / Tapizados)
+  const isStartSlotAvailableForDuration = useCallback((startStr: string, freeSlots: string[], durationMinutes: number, _fechaStr?: string) => {
     if (!freeSlots.includes(startStr)) return false;
 
-    if (!fechaStr) return true;
-
-    const [y, m, d] = fechaStr.split('-').map(Number);
-    const dayOfWeek = new Date(y, m - 1, d).getDay();
-
-    // 2. SÁBADOS:
-    // Los turnos del sábado (08:00, 12:00, 16:00 o dinámicos 10:00, 14:00, 18:00)
-    // son bloques de trabajo diseñados para admitir los servicios.
-    if (dayOfWeek === 6) {
+    const blocksNeeded = durationMinutes > 120 ? 2 : 1;
+    if (blocksNeeded === 1) {
       return true;
     }
 
-    // 3. DÍAS HÁBILES (excepto martes): 15:00 y 17:00 son bloques independientes de 2 horas de tarde en equipo
-    if (dayOfWeek !== 2) {
-      if (startStr === '15:00' && freeSlots.includes('15:00')) return true;
-      if (startStr === '17:00' && freeSlots.includes('17:00')) return true;
-    }
-
-    const startMins = timeToMins(startStr);
-    const endMins = startMins + durationMinutes;
-
-    // 4. Horario límite laboral de cierre: 19:30 en días hábiles
-    const maxEndMins = 19 * 60 + 30;
-    if (endMins > maxEndMins) return false;
-
-    // 5. Comprobar colisión únicamente contra los turnos que realmente ofrece la agenda de ese día.
-    // Si un servicio largo solapa otros turnos ofrecidos en la agenda, todos deben estar libres.
-    const offeredSlots = getDayOfferedSlots(fechaStr);
-    const overlappingOfferedSlots = offeredSlots.filter(slotStr => {
-      const slotMins = timeToMins(slotStr);
-      return slotMins >= startMins && slotMins < endMins;
-    });
-
-    if (overlappingOfferedSlots.length === 0) {
-      return true;
-    }
-
-    return overlappingOfferedSlots.every(slot => freeSlots.includes(slot));
-  }, [getDayOfferedSlots]);
+    // Trabajos largos / Tapizados (2 bloques = 4hs):
+    // Requiere 2 bloques consecutivos dentro de la misma franja (mañana o tarde)
+    // para no cruzar el corte de calor (13:30-17:00) ni superar las 21:00.
+    const nextSlot = getNextBlockInSameShift(startStr);
+    if (!nextSlot) return false;
+    return freeSlots.includes(nextSlot);
+  }, []);
 
   const availableTimes = useMemo(() => {
     if (!selectedDateStr) return [];
@@ -2596,7 +2546,7 @@ export default function App() {
                                         }
                                       }, 150);
                                     }}
-                                    className={`w-full sm:w-20 p-2.5 md:p-5 rounded-xl md:rounded-2xl border transition-all flex flex-col items-center gap-1.5 relative overflow-hidden ${
+                                    className={`w-full sm:min-w-[82px] sm:w-auto p-2.5 md:px-3.5 md:py-4 rounded-xl md:rounded-2xl border transition-all flex flex-col items-center justify-center gap-1.5 relative overflow-hidden ${
                                       isSelected 
                                       ? 'bg-emerald-500 border-emerald-400 text-night shadow-[0_4px_20px_rgba(16,185,129,0.25)] scale-[1.02]' 
                                       : isFull
@@ -2604,27 +2554,30 @@ export default function App() {
                                         : 'bg-zinc-900/60 border-white/[0.05] text-white hover:border-emerald-500/30 hover:bg-zinc-900 hover:scale-[1.01]'
                                     }`}
                                   >
-                                    <div className="flex flex-col items-center gap-0.5">
-                                      <span className={`text-[7.5px] md:text-[9px] font-black uppercase tracking-widest ${isSelected ? 'text-zinc-950/80 font-black' : 'text-zinc-400 font-extrabold'}`}>
+                                    <div className="flex items-center justify-center gap-1">
+                                      <span className={`text-[8px] md:text-[9px] font-black uppercase tracking-widest ${isSelected ? 'text-zinc-950/80 font-black' : 'text-zinc-400 font-extrabold'}`}>
                                         {date.toLocaleDateString('es-AR', { weekday: 'short' }).replace('.', '')}
                                       </span>
                                       {(() => {
                                         const weather = weatherData[str];
                                         if (!weather || !weather.isRainy) return null;
-                                        return <CloudRain className={`w-3 h-3 ${isSelected ? 'text-night/60' : 'text-blue-400'} animate-pulse`} />;
+                                        return <CloudRain className={`w-3 h-3 ${isSelected ? 'text-night/70' : 'text-blue-400'} animate-pulse`} />;
                                       })()}
                                     </div>
-                                    <span className={`text-base md:text-xl font-display font-black leading-none ${isSelected ? 'text-zinc-950 font-black' : 'text-white'}`}>{date.getDate()}</span>
-                                    
-                                    {!isSelected && (
-                                      <div className={`absolute bottom-2 w-1 h-1 rounded-full ${
-                                        isFull 
-                                          ? 'bg-rose-500' 
-                                          : isLow 
-                                            ? 'bg-amber-500 animate-pulse' 
-                                            : 'bg-emerald-500'
-                                      }`} />
-                                    )}
+                                    <span className={`text-base md:text-xl font-display font-black leading-none ${isSelected ? 'text-zinc-950 font-black' : 'text-white'}`}>
+                                      {date.getDate()}
+                                    </span>
+                                    <span className={`text-[9px] md:text-[10px] font-black uppercase tracking-tight whitespace-nowrap px-1.5 py-0.5 rounded-md leading-none ${
+                                      isSelected
+                                        ? 'bg-zinc-950/15 text-zinc-950'
+                                        : isFull
+                                          ? 'bg-rose-500/15 text-rose-400'
+                                          : isLow
+                                            ? 'bg-amber-500/15 text-amber-400'
+                                            : 'bg-emerald-500/15 text-emerald-400'
+                                    }`}>
+                                      {isFull ? 'Lleno' : `${slotsCount} ${slotsCount === 1 ? 'libre' : 'libres'}`}
+                                    </span>
                                   </button>
                                 );
                               })
@@ -2679,6 +2632,16 @@ export default function App() {
                                 </div>
                               </motion.div>
                             )}
+
+                            <div className="bg-zinc-900/70 border border-white/[0.06] px-3.5 py-2.5 md:px-4 md:py-3 rounded-xl flex items-center gap-2.5 text-left">
+                              <Sun className="w-4 h-4 text-amber-400 shrink-0" />
+                              <p className="text-[10px] md:text-xs text-zinc-300 font-medium leading-snug">
+                                <span className="text-white font-bold">Horario de Verano:</span> trabajamos en bloques frescos de mañana (<span className="text-emerald-400 font-bold">07:30 a 13:30</span>) y tarde (<span className="text-emerald-400 font-bold">17:00 a 21:00</span>) para cuidar la pintura de tu auto.
+                                {totalDuration > 120 && (
+                                  <span className="text-amber-300 font-semibold"> Este servicio reserva 2 bloques seguidos (4hs).</span>
+                                )}
+                              </p>
+                            </div>
 
                             <div className="grid grid-cols-2 md:grid-cols-4 gap-2 md:gap-3">
                               {isLoadingSlots ? (
@@ -3456,7 +3419,7 @@ export default function App() {
                   ⏱️ {formatDurationHours(totalDuration)}
                 </span>
                 <span className="bg-zinc-850 text-zinc-400 border border-white/[0.04] px-1.5 py-0.5 rounded text-[7px] sm:text-[8px] font-bold uppercase tracking-wider leading-none">
-                  {Math.ceil(totalDuration / 60)} {Math.ceil(totalDuration / 60) === 1 ? 'MÓDULO' : 'MÓDULOS'}
+                  {totalDuration > 120 ? '2 BLOQUES (4HS)' : '1 BLOQUE (2HS)'}
                 </span>
               </div>
             </div>

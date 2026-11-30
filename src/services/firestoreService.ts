@@ -349,57 +349,93 @@ export function sanitizeImageUrl(rawUrl: string): string {
   return url;
 }
 
+export const SUMMER_MORNING_BLOCKS = ['07:30', '09:30', '11:30'];
+export const SUMMER_AFTERNOON_BLOCKS = ['17:00', '19:00'];
+export const SUMMER_UNIFIED_BLOCKS = [...SUMMER_MORNING_BLOCKS, ...SUMMER_AFTERNOON_BLOCKS];
+export const SUMMER_MONDAY_BLOCKS = ['11:30', ...SUMMER_AFTERNOON_BLOCKS];
+
+export function getOfferedBlocksForDate(fechaStr?: string): string[] {
+  if (!fechaStr) return [...SUMMER_UNIFIED_BLOCKS];
+  const [y, m, d] = fechaStr.split('-').map(Number);
+  const dayOfWeek = new Date(y, m - 1, d).getDay();
+  if (dayOfWeek === 0) return []; // Domingo cerrado
+  if (dayOfWeek === 1) return [...SUMMER_MONDAY_BLOCKS]; // Lunes desde mediodía
+  return [...SUMMER_UNIFIED_BLOCKS]; // Martes a Sábado unificados
+}
+
+export function getNextBlockInSameShift(startHour: string): string | null {
+  const mIdx = SUMMER_MORNING_BLOCKS.indexOf(startHour);
+  if (mIdx !== -1 && mIdx + 1 < SUMMER_MORNING_BLOCKS.length) {
+    return SUMMER_MORNING_BLOCKS[mIdx + 1];
+  }
+  const aIdx = SUMMER_AFTERNOON_BLOCKS.indexOf(startHour);
+  if (aIdx !== -1 && aIdx + 1 < SUMMER_AFTERNOON_BLOCKS.length) {
+    return SUMMER_AFTERNOON_BLOCKS[aIdx + 1];
+  }
+  return null;
+}
+
 export function calculateDurationFromServiceName(serviceName: string, _modalidad?: string): number {
-  if (!serviceName) return 60;
+  if (!serviceName) return 120;
   const lower = serviceName.toLowerCase();
   
   // Respetar bloqueos manuales
   if (lower.includes('bloqueado') || lower.includes('bloqueo')) return 120;
 
+  const hasTapizadosTela =
+    lower.includes('tapizados de tela') ||
+    lower.includes('tapizados tela') ||
+    (lower.includes('tapizado') && !lower.includes('cuero'));
+
   let total = 0;
   if (lower.includes('full') || lower.includes('combo') || (lower.includes('exterior') && lower.includes('interior'))) {
-    total = 120; // 2 horas (tiempo calibrado en equipo x2)
-    if (lower.includes('tapizados de tela') || lower.includes('tapizados tela')) total += 60;
+    total = 120; // 1 bloque de 2 horas
+    if (hasTapizadosTela) total = 240; // 2 bloques (4 horas)
     if (lower.includes('techo')) total += 45;
+    if (lower.includes('cuero')) total += 45;
   } else {
     if (lower.includes('exterior')) total += 60;
     if (lower.includes('interior')) total += 60;
-    if (lower.includes('tapizados de tela') || lower.includes('tapizados tela')) total += 60;
+    if (hasTapizadosTela) total += 180; // Tapizados de tela requiere 2 bloques
     if (lower.includes('tapizados de cuero') || lower.includes('cuero')) total += 45;
     if (lower.includes('techo')) total += 45;
     if (lower.includes('vidrios')) total += 30;
-    if (total === 0) total = 60;
+    if (total === 0) total = 120;
   }
 
   return total;
 }
 
 export function calculateBlockedSlotsForStart(startHour: string, durationMinutes: number, fechaStr?: string): string[] {
-  if (!startHour) return ['08:00'];
-  if (fechaStr) {
-    const [y, m, d] = fechaStr.split('-').map(Number);
-    const dayOfWeek = new Date(y, m - 1, d).getDay();
-    if (dayOfWeek === 6) {
-      // En sábado los turnos son bloques estructurados independientes (08:00, 10:00, 12:00, 14:00, 16:00, 18:00).
-      // Reservar un turno base como 08:00 bloquea solo 08:00, permitiendo desbloquear dinámicamente 10:00.
+  if (!startHour) return ['07:30'];
+
+  const blocksNeeded = (durationMinutes || 60) > 120 ? 2 : 1;
+
+  // Para bloques unificados de verano (07:30, 09:30, 11:30, 17:00, 19:00)
+  if (SUMMER_UNIFIED_BLOCKS.includes(startHour)) {
+    if (blocksNeeded === 1) {
       return [startHour];
     }
-    // Días de semana (excepto martes): 15:00 y 17:00 son bloques independientes de 2 horas de tarde en equipo
-    if (dayOfWeek !== 2) {
-      if (startHour === '15:00') return ['15:00'];
-      if (startHour === '17:00') return ['17:00'];
+    const nextSlot = getNextBlockInSameShift(startHour);
+    const offered = getOfferedBlocksForDate(fechaStr);
+    if (nextSlot && offered.includes(nextSlot)) {
+      return [startHour, nextSlot];
     }
+    return [startHour];
   }
+
+  // Respaldo para horarios manuales o previos al cambio
   const [h, m] = startHour.split(':').map(Number);
   const startMins = h * 60 + (m || 0);
   const endMins = startMins + (durationMinutes || 60);
+  const offered = getOfferedBlocksForDate(fechaStr);
   const blocked: string[] = [];
 
-  for (let mins = 7 * 60; mins <= 19 * 60; mins += 60) {
-    if (mins >= startMins && mins < endMins) {
-      const slotH = Math.floor(mins / 60);
-      const slotM = mins % 60;
-      blocked.push(`${String(slotH).padStart(2, '0')}:${String(slotM).padStart(2, '0')}`);
+  for (const slot of offered) {
+    const [sh, sm] = slot.split(':').map(Number);
+    const sMins = sh * 60 + (sm || 0);
+    if (sMins >= startMins && sMins < endMins) {
+      blocked.push(slot);
     }
   }
 
@@ -407,35 +443,10 @@ export function calculateBlockedSlotsForStart(startHour: string, durationMinutes
 }
 
 export function sanitizeBlockedSlots(fecha?: string, hora?: string, rawBlockedSlots?: string[], servicio?: string): string[] {
-  if (!hora) return ['08:00'];
-  if (!fecha) {
-    if (rawBlockedSlots && rawBlockedSlots.length > 0) return rawBlockedSlots;
-    const dur = calculateDurationFromServiceName(servicio || '');
-    return calculateBlockedSlotsForStart(hora, dur);
-  }
-
-  const [y, m, d] = fecha.split('-').map(Number);
-  const dayOfWeek = new Date(y, m - 1, d).getDay();
-
-  // Sábados: turnos estructurados independientes en parejas (08, 10, 12, 14, 16, 18).
-  // Cada turno es un bloque de 2hs y NUNCA propaga bloqueo a otros horarios.
-  if (dayOfWeek === 6) {
-    return [hora];
-  }
-
-  // Días de semana (excepto martes): 15:00 y 17:00 son bloques estructurados independientes de 2 horas en equipo.
-  // 15:00 NUNCA debe bloquear 17:00 bajo ninguna circunstancia.
-  if (dayOfWeek !== 2) {
-    if (hora === '15:00') return ['15:00'];
-    if (hora === '17:00') return ['17:00'];
-  }
+  if (!hora) return ['07:30'];
 
   if (rawBlockedSlots && rawBlockedSlots.length > 0) {
-    let cleaned = [...rawBlockedSlots];
-    if (dayOfWeek !== 2 && hora === '15:00') {
-      cleaned = cleaned.filter(h => h !== '16:00' && h !== '17:00' && h !== '18:00');
-    }
-    return cleaned.length > 0 ? cleaned : [hora];
+    return [...rawBlockedSlots];
   }
 
   const duration = calculateDurationFromServiceName(servicio || '');
