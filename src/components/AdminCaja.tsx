@@ -39,7 +39,6 @@ import {
 import AdminAgenda from './AdminAgenda.tsx';
 import AdminRendimientos from './AdminRendimientos.tsx';
 import AdminMetrics from './AdminMetrics.tsx';
-import AdminAssistant from './AdminAssistant.tsx';
 import AdminArcaFacturacion from './AdminArcaFacturacion.tsx';
 import { firestoreService, Movement, Booking, sanitizeImageUrl, DomicilioConfig } from '../services/firestoreService.ts';
 import { ArcaConfig, ArcaFacturaRecord } from '../types.ts';
@@ -1399,17 +1398,7 @@ ${factura.qrUrl ? `🔗 Validar en ARCA/AFIP: ${factura.qrUrl}` : ''}
         {/* Banner de Sincronización para Incógnito / Dispositivos Nuevos */}
 
 
-        {/* ASISTENTE DE IA ADMIN */}
-        <AdminAssistant
-          onRefreshMovements={fetchRows}
-          onRefreshBookings={fetchBookings}
-          onNavigateTab={(tab) => setActiveTab(tab)}
-          allMovements={allMovements}
-          bookings={bookings}
-          services={dbServices}
-        />
-
-        {/* NAVEGACIÓN PRINCIPAL DE PESTAÑAS (Orden: Agenda, Caja, Precios, Galería, Rendimientos, Métricas) */}
+        {/* NAVEGACIÓN PRINCIPAL DE PESTAÑAS */}
         <nav className="bg-zinc-900/90 p-1.5 rounded-2xl border border-white/10 shadow-2xl flex items-center justify-start lg:justify-between gap-1 overflow-x-auto max-w-full mb-8 scrollbar-none">
           {/* 1. Agenda */}
           <button 

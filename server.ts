@@ -1,7 +1,7 @@
 import express from "express";
 import path from "path";
 import { createServer as createViteServer } from "vite";
-import { GoogleGenAI } from "@google/genai";
+import { GoogleGenAI, Type } from "@google/genai";
 import dotenv from "dotenv";
 import { ArcaService } from "./server/arcaService.ts";
 
@@ -411,116 +411,299 @@ function getGeminiClient(): GoogleGenAI {
   return genAiClient;
 }
 
+function getArgentinaCalendarInfo() {
+  const now = new Date();
+  const fmtDate = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "America/Argentina/Buenos_Aires",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  });
+  const fmtTime = new Intl.DateTimeFormat("es-AR", {
+    timeZone: "America/Argentina/Buenos_Aires",
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: false,
+  });
+  const fmtWeekday = new Intl.DateTimeFormat("es-AR", {
+    timeZone: "America/Argentina/Buenos_Aires",
+    weekday: "long",
+  });
+
+  const todayStr = fmtDate.format(now);
+  const currentTimeStr = fmtTime.format(now);
+  const [ty, tm, td] = todayStr.split("-").map(Number);
+
+  const upcomingDays: { label: string; fecha: string; dia: string }[] = [];
+  for (let offset = -1; offset <= 10; offset++) {
+    const d = new Date(Date.UTC(ty, tm - 1, td + offset, 15, 0, 0));
+    const f = fmtDate.format(d);
+    const dia = fmtWeekday.format(d);
+    const label =
+      offset === -1 ? "ayer" : offset === 0 ? "hoy" : offset === 1 ? "mañana" : dia;
+    upcomingDays.push({ label, fecha: f, dia });
+  }
+
+  return { todayStr, currentTimeStr, upcomingDays };
+}
+
+const ASSISTANT_RESPONSE_SCHEMA = {
+  type: Type.OBJECT,
+  properties: {
+    action: {
+      type: Type.STRING,
+      enum: [
+        "QUERY_SUMMARY",
+        "ADD_MOVEMENT",
+        "CREATE_BOOKING",
+        "CANCEL_BOOKING",
+        "RESCHEDULE_BOOKING",
+        "BLOCK_SLOT",
+        "BLOCK_DAY",
+        "UNBLOCK_SLOT",
+        "UNBLOCK_DAY",
+        "CLIENT_LOOKUP",
+        "WHATSAPP_MESSAGE",
+        "UPDATE_SERVICE_PRICE",
+        "NAVIGATE_TAB",
+      ],
+    },
+    requiresConfirmation: {
+      type: Type.BOOLEAN,
+      description:
+        "True OBLIGATORIO para acciones críticas: CANCEL_BOOKING, RESCHEDULE_BOOKING, BLOCK_DAY, UPDATE_SERVICE_PRICE. False para consultas, WhatsApp, ADD_MOVEMENT, CREATE_BOOKING, BLOCK_SLOT, UNBLOCK_SLOT, UNBLOCK_DAY y NAVIGATE_TAB.",
+    },
+    reply: {
+      type: Type.STRING,
+      description:
+        "Respuesta clara, concisa y natural en español argentino (voseo: podés, tenés, querés). Usa saltos de línea para listas si hace falta.",
+    },
+    suggestedTab: {
+      type: Type.STRING,
+      description:
+        "Pestaña relacionada opcional: agenda, caja, catalog, facturacion, stats, metrics, gallery o cadena vacía.",
+    },
+    movement: {
+      type: Type.OBJECT,
+      nullable: true,
+      properties: {
+        tipo: { type: Type.STRING, enum: ["Ingreso", "Gasto"] },
+        concepto: { type: Type.STRING },
+        monto_ars: { type: Type.NUMBER },
+        categoria: { type: Type.STRING },
+        medio: { type: Type.STRING },
+        estado: { type: Type.STRING, enum: ["Pagado", "Pendiente"] },
+        fecha: { type: Type.STRING },
+        cliente: { type: Type.STRING },
+      },
+    },
+    bookingCreate: {
+      type: Type.OBJECT,
+      nullable: true,
+      properties: {
+        fecha: { type: Type.STRING },
+        hora: { type: Type.STRING },
+        nombre: { type: Type.STRING },
+        telefono: { type: Type.STRING },
+        tipo: { type: Type.STRING },
+        servicio: { type: Type.STRING },
+        modalidad: { type: Type.STRING, enum: ["taller", "domicilio"] },
+        direccion: { type: Type.STRING },
+        precioTotal: { type: Type.NUMBER },
+      },
+    },
+    bookingCancel: {
+      type: Type.OBJECT,
+      nullable: true,
+      properties: {
+        bookingId: { type: Type.STRING },
+        fecha: { type: Type.STRING },
+        hora: { type: Type.STRING },
+        nombre: { type: Type.STRING },
+        servicio: { type: Type.STRING },
+        motivo: { type: Type.STRING },
+      },
+    },
+    bookingReschedule: {
+      type: Type.OBJECT,
+      nullable: true,
+      properties: {
+        bookingId: { type: Type.STRING },
+        nombre: { type: Type.STRING },
+        servicio: { type: Type.STRING },
+        oldFecha: { type: Type.STRING },
+        oldHora: { type: Type.STRING },
+        newFecha: { type: Type.STRING },
+        newHora: { type: Type.STRING },
+      },
+    },
+    slotBlock: {
+      type: Type.OBJECT,
+      nullable: true,
+      properties: {
+        fecha: { type: Type.STRING },
+        hora: { type: Type.STRING },
+        motivo: { type: Type.STRING },
+      },
+    },
+    slotUnblock: {
+      type: Type.OBJECT,
+      nullable: true,
+      properties: {
+        fecha: { type: Type.STRING },
+        hora: { type: Type.STRING },
+      },
+    },
+    priceUpdate: {
+      type: Type.OBJECT,
+      nullable: true,
+      properties: {
+        serviceId: { type: Type.STRING },
+        serviceName: { type: Type.STRING },
+        vehicleTier: { type: Type.STRING, enum: ["all", "auto", "suv", "pickup"] },
+        newPrice: { type: Type.NUMBER },
+        deltaAmount: { type: Type.NUMBER },
+      },
+    },
+    whatsappDraft: {
+      type: Type.OBJECT,
+      nullable: true,
+      properties: {
+        clientName: { type: Type.STRING },
+        phone: { type: Type.STRING },
+        message: { type: Type.STRING },
+      },
+    },
+    clientMatches: {
+      type: Type.ARRAY,
+      nullable: true,
+      items: {
+        type: Type.OBJECT,
+        properties: {
+          nombre: { type: Type.STRING },
+          telefono: { type: Type.STRING },
+          vehiculo: { type: Type.STRING },
+          visitas: { type: Type.NUMBER },
+          ultimoServicio: { type: Type.STRING },
+          ultimaFecha: { type: Type.STRING },
+        },
+      },
+    },
+    navigateTab: {
+      type: Type.STRING,
+      nullable: true,
+    },
+  },
+  required: ["action", "requiresConfirmation", "reply"],
+};
+
 // Admin Assistant Endpoint
 app.post("/api/admin/assistant", async (req, res) => {
   try {
-    const { prompt, context } = req.body;
-    if (!prompt || typeof prompt !== "string") {
+    const rawPrompt = req.body?.prompt;
+    const rawHistory = req.body?.history;
+    const context = req.body?.context;
+
+    if (!rawPrompt || typeof rawPrompt !== "string" || !rawPrompt.trim()) {
       return res.status(400).json({ error: "El comando de voz o texto es requerido." });
     }
 
-    const todayStr = new Date().toISOString().split("T")[0];
+    const prompt = rawPrompt.trim().slice(0, 2000);
+    const { todayStr, currentTimeStr, upcomingDays } = getArgentinaCalendarInfo();
 
-    const systemInstruction = `
-Eres el Asistente Inteligente oficial del Panel de Administración de "LyS Lavados", un centro de detailing y lavados automotrices en Cipolletti.
-Tu rol es interpretar comandos en español del usuario para ejecutar acciones en la Caja (registro de ingresos y gastos), la Agenda (turnos y bloqueos), la consulta de totales/saldos, precios o navegación.
+    const safeHistory: { role: "user" | "model"; parts: { text: string }[] }[] = [];
+    if (Array.isArray(rawHistory)) {
+      for (const item of rawHistory.slice(-10)) {
+        if (!item || typeof item.text !== "string" || !item.text.trim()) continue;
+        const role = item.role === "assistant" ? "model" : "user";
+        safeHistory.push({
+          role,
+          parts: [{ text: item.text.trim().slice(0, 800) }],
+        });
+      }
+    }
 
-Fecha de hoy en Argentina: ${todayStr}.
+    const systemInstruction = `Sos el Bot IA oficial del Panel de Administración de "LyS Lavados" (estética automotriz y detailing en Cipolletti, Venezuela 1659).
+Hablás siempre en español argentino natural y directo (voseo: "podés", "tenés", "querés"). Sos rápido, preciso y no inventás datos que no estén en el contexto.
 
-REGLAS DE MONTO Y FORMATO:
-- "40mil", "40k", "$40.000", "cuarenta mil" -> monto_ars: 40000.
-- "15mil" -> 15000. "100k" -> 100000.
-- "hoy" -> fecha: "${todayStr}".
-- "ayer" -> calcular fecha de ayer (YYYY-MM-DD).
-- "mañana" -> calcular fecha de mañana (YYYY-MM-DD).
+FECHA Y HORA ACTUAL EN ARGENTINA:
+- Hoy: ${todayStr} (${upcomingDays.find((d) => d.label === "hoy")?.dia || ""})
+- Hora actual: ${currentTimeStr}
+- Referencia exacta de fechas cercanas:
+${upcomingDays.map((d) => `  • ${d.label} (${d.dia}): ${d.fecha}`).join("\n")}
 
-ACCIONES DISPONIBLES:
-1. "ADD_MOVEMENT":
-   Para agregar un ingreso o gasto a la caja.
-   payload: {
-     "tipo": "Ingreso" | "Gasto",
-     "concepto": string,
-     "monto_ars": number,
-     "categoria": "Lavado" | "Detailing" | "Insumos" | "Servicios" | "General" | "Servicios Fijos",
-     "medio": "Efectivo" | "Transferencia" | "Mercado Pago" | "Tarjeta",
-     "estado": "Pagado" | "Pendiente",
-     "fecha": "YYYY-MM-DD",
-     "cliente": string (opcional)
-   }
+HORARIOS VIGENTES (VERANO UNIFICADO):
+- Martes a Sábado: bloques de 2 horas -> 07:30, 09:30, 11:30 (mañana, corte por calor 13:30–17:00) y 17:00, 19:00 (tarde, cierre 21:00).
+- Lunes: desde mediodía -> 11:30, 17:00, 19:00.
+- Domingos: CERRADO.
+- Regla de 2 bloques: "Tapizados de Tela" o trabajos > 2 horas ocupan 2 bloques seguidos del MISMO turno (07:30+09:30, 09:30+11:30 o 17:00+19:00). Nunca empiezan a las 11:30 ni a las 19:00.
 
-2. "BLOCK_SLOT":
-   Para bloquear una hora o día en la agenda.
-   payload: {
-     "fecha": "YYYY-MM-DD",
-     "hora": "HH:MM" (ej: "14:00"),
-     "motivo": string (ej: "Bloqueado por mantenimiento")
-   }
+REGLAS DE INTERPRETACIÓN:
+- Montos: "40mil", "40k", "$40.000", "cuarenta mil" -> 40000. "5mil" -> 5000.
+- Medios de pago válidos: "Efectivo", "Transferencia", "Mercado Pago", "Tarjeta". Si no menciona, usá "Efectivo".
+- Categorías de Ingreso: "Lavado", "Extra", "Propina", "Otros". Categorías de Gasto: "Insumos", "Herramientas", "Mantenimiento", "Publicidad", "Impuestos", "Otros".
+- Si te piden agendar un turno ("agendá a Juan mañana a las 09:30 un lavado full para una Hilux, tel 299..."), usá CREATE_BOOKING. Si falta fecha, hora, nombre o servicio, NO inventes: respondé con QUERY_SUMMARY pidiendo los datos faltantes.
+- Si te piden cancelar o eliminar un turno, buscá el bookingId exacto en el contexto y usá CANCEL_BOOKING con requiresConfirmation: true. Si además piden avisarle por WhatsApp (o tiene teléfono válido), completá también whatsappDraft con un mensaje cordial de LyS Lavados listo para enviar.
+- Si te piden reprogramar/mover un turno, buscá el bookingId exacto y usá RESCHEDULE_BOOKING con requiresConfirmation: true (y opcionalmente whatsappDraft avisando el nuevo horario).
+- Si te piden bloquear un horario puntual (ej: "bloqueá mañana a las 17:00"), usá BLOCK_SLOT con requiresConfirmation: false.
+- Si te piden bloquear TODO un día (ej: "bloqueá todo el sábado"), usá BLOCK_DAY con requiresConfirmation: true.
+- Si te piden liberar/desbloquear un horario o día, usá UNBLOCK_SLOT o UNBLOCK_DAY con requiresConfirmation: false.
+- Si te piden buscar un cliente, su teléfono o su historial ("buscá el teléfono de Lucas", "cuántas veces vino Sofía"), usá CLIENT_LOOKUP llenando clientMatches desde el directorio de clientes del contexto. Si además piden armar un WhatsApp o tiene teléfono, completá whatsappDraft con un mensaje breve y útil.
+- Si te piden redactar o mandar un WhatsApp a un cliente ("armale un WhatsApp a Martín avisando que el auto ya está listo"), usá WHATSAPP_MESSAGE con whatsappDraft completado buscando su teléfono real en el contexto.
+- Si te piden cambiar el precio de un servicio del catálogo, usá UPDATE_SERVICE_PRICE con requiresConfirmation: true.
+- Si preguntan sobre turnos, horarios libres, ingresos, gastos, balances, pendientes de cobro o precios vigentes, usá QUERY_SUMMARY y respondé con datos exactos del contexto (en pesos con formato $XX.XXX).
 
-3. "UNBLOCK_SLOT":
-   Para liberar un turno bloqueado.
-   payload: {
-     "fecha": "YYYY-MM-DD",
-     "hora": "HH:MM"
-   }
+POLÍTICA DE CONFIRMACIÓN (CRÍTICO):
+- requiresConfirmation MUST BE true para: CANCEL_BOOKING, RESCHEDULE_BOOKING, BLOCK_DAY, UPDATE_SERVICE_PRICE.
+- requiresConfirmation MUST BE false para: QUERY_SUMMARY, ADD_MOVEMENT, CREATE_BOOKING, BLOCK_SLOT, UNBLOCK_SLOT, UNBLOCK_DAY, CLIENT_LOOKUP, WHATSAPP_MESSAGE, NAVIGATE_TAB.
 
-4. "NAVIGATE_TAB":
-   Para cambiar de vista en el panel admin.
-   payload: {
-     "tab": "agenda" | "caja" | "catalog" | "gallery" | "stats" | "metrics"
-   }
-
-5. "QUERY_SUMMARY":
-   Para responder preguntas sobre caja, estadísticas, precios o información del taller.
-   payload: {
-     "text": string (Respuesta detallada y clara en español)
-   }
-
-6. "UPDATE_SERVICE_PRICE":
-   Para cambiar el precio de un servicio.
-   payload: {
-     "serviceName": string,
-     "newPrice": number
-   }
-
-FORMATO DE SALIDA RIGUROSO (JSON):
-Debes responder ÚNICAMENTE con un JSON válido con esta estructura:
-{
-  "action": "ADD_MOVEMENT" | "BLOCK_SLOT" | "UNBLOCK_SLOT" | "NAVIGATE_TAB" | "QUERY_SUMMARY" | "UPDATE_SERVICE_PRICE" | "UNKNOWN",
-  "payload": object,
-  "message": string (Resumen amigable y corto de la acción realizada, máximo 15 palabras, ej: "✅ Registrado ingreso de $40.000 por Lavado Full en Caja."),
-  "suggestedTab": "caja" | "agenda" | "catalog" | "stats" | "gallery"
-}
-
-Contexto actual enviado por el cliente: ${JSON.stringify(context || {})}
-`;
+CONTEXTO OPERATIVO EN VIVO DEL TALLER:
+${JSON.stringify(context || {})}`;
 
     const ai = getGeminiClient();
+    const contents = [
+      ...safeHistory,
+      { role: "user" as const, parts: [{ text: prompt }] },
+    ];
+
     const response = await ai.models.generateContent({
-      model: "gemini-3.6-flash",
-      contents: prompt,
+      model: "gemini-4-hydrogen",
+      contents,
       config: {
         systemInstruction,
         responseMimeType: "application/json",
+        responseSchema: ASSISTANT_RESPONSE_SCHEMA,
       },
     });
 
     const responseText = response.text || "{}";
-    let parsed: any;
+    let parsed: Record<string, any>;
     try {
       parsed = JSON.parse(responseText);
-    } catch (err) {
+    } catch {
       parsed = {
-        action: "UNKNOWN",
-        message: "No pude interpretar la instrucción adecuadamente.",
-        payload: { text: responseText }
+        action: "QUERY_SUMMARY",
+        requiresConfirmation: false,
+        reply: responseText || "No pude interpretar el pedido. ¿Me lo repetís de otra forma?",
       };
+    }
+
+    // Enforce server-side safety tier for critical actions regardless of model output
+    const criticalActions = new Set([
+      "CANCEL_BOOKING",
+      "RESCHEDULE_BOOKING",
+      "BLOCK_DAY",
+      "UPDATE_SERVICE_PRICE",
+    ]);
+    if (criticalActions.has(parsed.action)) {
+      parsed.requiresConfirmation = true;
     }
 
     return res.json(parsed);
   } catch (error: any) {
     console.error("Error in /api/admin/assistant:", error);
-    return res.status(500).json({ 
-      error: error.message || "Error al procesar el comando con la IA." 
+    return res.status(500).json({
+      error: "No pude conectar con el asistente en este momento. Intentá nuevamente.",
     });
   }
 });
