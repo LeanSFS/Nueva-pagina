@@ -4,6 +4,7 @@ import { createServer as createViteServer } from "vite";
 import { GoogleGenAI, Type } from "@google/genai";
 import dotenv from "dotenv";
 import { ArcaService } from "./server/arcaService.ts";
+import * as PushService from "./server/pushService.ts";
 
 import fs from "fs";
 
@@ -239,6 +240,7 @@ app.post("/api/bookings", (req, res) => {
   const isBlocked = Boolean(req.body.isBlocked);
   const bookings = getServerBookings();
   const existingIdx = bookings.findIndex(b => b.id === booking.id);
+  const isNewRecord = existingIdx < 0;
   if (existingIdx >= 0) {
     bookings[existingIdx] = { ...bookings[existingIdx], ...booking };
   } else {
@@ -273,6 +275,11 @@ app.post("/api/bookings", (req, res) => {
   const deletedIds = getServerDeletedBookingIds();
   if (deletedIds.includes(booking.id)) {
     saveServerDeletedBookingIds(deletedIds.filter(id => id !== booking.id));
+  }
+
+  // Trigger instant admin Web Push on brand-new real client bookings
+  if (isNewRecord && !isBlocked) {
+    PushService.notifyNewBooking(booking).catch(() => null);
   }
 
   return res.json({ success: true, booking });
@@ -316,6 +323,10 @@ app.delete("/api/bookings/:id", (req, res) => {
     }
     overrides.unblockedSlots = Array.from(unblockedSet);
     saveScheduleOverrides(overrides);
+  }
+
+  if (target) {
+    PushService.notifyBookingCancelled(target).catch(() => null);
   }
 
   return res.json({ success: true, deletedId: id });
@@ -1094,6 +1105,75 @@ app.post("/api/reviews/sync", async (_req, res) => {
   return res.json({ success: true, data: reviewsData });
 });
 
+// Service Worker served at root scope for iPhone (iOS 16.4+) & Android Web Push
+app.get("/sw.js", (_req, res) => {
+  const filePath = path.join(process.cwd(), "public", "sw.js");
+  res.setHeader("Content-Type", "application/javascript; charset=utf-8");
+  res.setHeader("Cache-Control", "no-cache, no-store, must-revalidate");
+  res.setHeader("Service-Worker-Allowed", "/");
+  res.sendFile(filePath);
+});
+
+// ==========================================
+// ADMIN WEB PUSH NOTIFICATIONS (iOS & ANDROID)
+// ==========================================
+
+app.get("/api/push/public-key", (_req, res) => {
+  return res.json({ publicKey: PushService.getPublicKey() });
+});
+
+app.get("/api/push/status", (req, res) => {
+  const endpoint = typeof req.query.endpoint === "string" ? req.query.endpoint : undefined;
+  return res.json(PushService.getStatus(endpoint));
+});
+
+app.post("/api/push/subscribe", (req, res) => {
+  const { subscription, deviceLabel } = req.body || {};
+  const result = PushService.subscribe(subscription, deviceLabel);
+  if (!result.ok) {
+    return res.status(400).json(result);
+  }
+  return res.json(result);
+});
+
+app.post("/api/push/unsubscribe", (req, res) => {
+  const endpoint = typeof req.body?.endpoint === "string" ? req.body.endpoint : "";
+  if (!endpoint) {
+    return res.status(400).json({ ok: false, error: "endpoint requerido" });
+  }
+  return res.json(PushService.unsubscribe(endpoint));
+});
+
+app.get("/api/push/preferences", (_req, res) => {
+  return res.json({ preferences: PushService.getPreferences() });
+});
+
+app.put("/api/push/preferences", (req, res) => {
+  const preferences = PushService.updatePreferences(req.body || {});
+  return res.json({ ok: true, preferences });
+});
+
+app.post("/api/push/test", async (req, res) => {
+  const endpoint = typeof req.body?.endpoint === "string" ? req.body.endpoint : undefined;
+  const result = await PushService.sendTestNotification(endpoint);
+  if (result.sent === 0) {
+    return res.status(400).json({
+      ...result,
+      error: "No hay dispositivos activos suscriptos para recibir la notificación de prueba.",
+    });
+  }
+  return res.json({ ok: true, ...result });
+});
+
+app.post("/api/push/sync-context", (req, res) => {
+  const { bookings, movements } = req.body || {};
+  PushService.syncAdminContext(
+    Array.isArray(bookings) ? bookings : [],
+    Array.isArray(movements) ? movements : []
+  );
+  return res.json({ ok: true });
+});
+
 // Vite middleware for dev / static for prod
 async function setupServer() {
   if (process.env.NODE_ENV !== "production") {
@@ -1109,6 +1189,8 @@ async function setupServer() {
       res.sendFile(path.join(distPath, "index.html"));
     });
   }
+
+  PushService.startPushScheduler(getServerBookings, getServerMovements);
 
   app.listen(PORT, "0.0.0.0", () => {
     console.log(`Server running on http://0.0.0.0:${PORT}`);

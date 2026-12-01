@@ -34,13 +34,15 @@ import {
   Printer,
   Send,
   ExternalLink,
-  Receipt
+  Receipt,
+  Bell
 } from 'lucide-react';
 import AdminAgenda from './AdminAgenda.tsx';
 import AdminRendimientos from './AdminRendimientos.tsx';
 import AdminMetrics from './AdminMetrics.tsx';
 import AdminArcaFacturacion from './AdminArcaFacturacion.tsx';
-import { firestoreService, Movement, Booking, sanitizeImageUrl, DomicilioConfig } from '../services/firestoreService.ts';
+import AdminNotificationsModal from './AdminNotificationsModal.tsx';
+import { firestoreService, Movement, Booking, sanitizeImageUrl, DomicilioConfig, getApiUrl } from '../services/firestoreService.ts';
 import { ArcaConfig, ArcaFacturaRecord } from '../types.ts';
 import { auth } from '../services/firebase.ts';
 import { SERVICES } from '../constants.ts';
@@ -122,7 +124,17 @@ export default function AdminCaja({
     }
   };
 
-  const [activeTab, setActiveTab] = useState<'agenda' | 'caja' | 'facturacion' | 'stats' | 'metrics' | 'catalog' | 'gallery'>('agenda');
+  const [activeTab, setActiveTab] = useState<'agenda' | 'caja' | 'facturacion' | 'stats' | 'metrics' | 'catalog' | 'gallery'>(() => {
+    if (typeof window !== 'undefined') {
+      const tabParam = new URLSearchParams(window.location.search).get('tab');
+      if (tabParam === 'agenda' || tabParam === 'caja' || tabParam === 'facturacion' || tabParam === 'stats' || tabParam === 'metrics' || tabParam === 'catalog' || tabParam === 'gallery') {
+        return tabParam;
+      }
+    }
+    return 'agenda';
+  });
+  const [notifModalOpen, setNotifModalOpen] = useState(false);
+  const [pushSubscribed, setPushSubscribed] = useState(false);
   const [allMovements, setAllMovements] = useState<Movement[]>(() => {
     try {
       const raw = localStorage.getItem('lys_cache_movements');
@@ -1171,6 +1183,38 @@ ${factura.qrUrl ? `🔗 Validar en ARCA/AFIP: ${factura.qrUrl}` : ''}
     }
   };
 
+  // Check if push notifications are already active on this device
+  useEffect(() => {
+    if (!isAuthorized || typeof window === 'undefined' || !('serviceWorker' in navigator)) return;
+    let cancelled = false;
+    (async () => {
+      try {
+        const reg = await navigator.serviceWorker.getRegistration('/sw.js');
+        const sub = await reg?.pushManager.getSubscription();
+        if (!cancelled) setPushSubscribed(Boolean(sub));
+      } catch {
+        // ignore
+      }
+    })();
+    return () => { cancelled = true; };
+  }, [isAuthorized]);
+
+  // Mirror live Firestore bookings & movements to the server push scheduler
+  useEffect(() => {
+    if (!isAuthorized || (bookings.length === 0 && allMovements.length === 0)) return;
+    const timer = setTimeout(() => {
+      fetch(getApiUrl('/api/push/sync-context'), {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          bookings: bookings.slice(0, 200),
+          movements: allMovements.slice(0, 200),
+        }),
+      }).catch(() => null);
+    }, 800);
+    return () => clearTimeout(timer);
+  }, [isAuthorized, bookings, allMovements]);
+
   if (authChecking) {
     return (
       <div className="min-h-screen bg-slate-950 text-white flex flex-col items-center justify-center p-6 text-center font-sans">
@@ -1390,9 +1434,24 @@ ${factura.qrUrl ? `🔗 Validar en ARCA/AFIP: ${factura.qrUrl}` : ''}
             </button>
           </div>
           
-          <h1 className="text-xl md:text-2xl font-display font-black italic tracking-tighter">
-            LyS Lavados <span className="text-emerald-500">Admin</span>
-          </h1>
+          <div className="flex items-center gap-3">
+            <button
+              type="button"
+              onClick={() => setNotifModalOpen(true)}
+              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border text-xs font-bold transition-colors cursor-pointer whitespace-nowrap ${
+                pushSubscribed
+                  ? 'bg-emerald-500/15 border-emerald-500/35 text-emerald-400 hover:bg-emerald-500/25'
+                  : 'bg-zinc-900 border-white/10 text-zinc-300 hover:text-white hover:border-white/20'
+              }`}
+              title="Configurar notificaciones push para iPhone y escritorio"
+            >
+              <Bell className="w-3.5 h-3.5 shrink-0" />
+              <span>{pushSubscribed ? 'Avisos activos' : 'Notificaciones'}</span>
+            </button>
+            <h1 className="text-xl md:text-2xl font-display font-black italic tracking-tighter">
+              LyS Lavados <span className="text-emerald-500">Admin</span>
+            </h1>
+          </div>
         </div>
 
         {/* Banner de Sincronización para Incógnito / Dispositivos Nuevos */}
@@ -2822,6 +2881,12 @@ ${factura.qrUrl ? `🔗 Validar en ARCA/AFIP: ${factura.qrUrl}` : ''}
           ))}
         </div>
       )}
+
+      <AdminNotificationsModal
+        isOpen={notifModalOpen}
+        onClose={() => setNotifModalOpen(false)}
+        onStatusChange={setPushSubscribed}
+      />
     </div>
   );
 }
