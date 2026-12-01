@@ -17,11 +17,11 @@ export const SERVICES: Service[] = [
       'Secado Técnico sin Rayas',
       'Cera rápida protectora'
     ],
-    basePrice: 15000,
+    basePrice: 20000,
     prices: {
-      auto: 15000,
-      suv: 20000,
-      pickup: 30000
+      auto: 20000,
+      suv: 25000,
+      pickup: 35000
     },
     duration: 60
   },
@@ -94,11 +94,11 @@ export const SERVICES: Service[] = [
       'Prevención de grietas',
       'Terminación mate original'
     ],
-    basePrice: 15000,
+    basePrice: 30000,
     prices: {
-      auto: 15000,
-      suv: 18000,
-      pickup: 20000
+      auto: 30000,
+      suv: 30000,
+      pickup: 30000
     },
     duration: 45
   },
@@ -131,11 +131,11 @@ export const VEHICLES = [
 ];
 
 export const BASE_PRICES: Record<string, number> = {
-  lavado_exterior: 15000,
+  lavado_exterior: 20000,
   detallado_interior: 20000,
   limpieza_techo: 10000,
   tapizados_tela: 40000,
-  tapizados_cuero: 15000,
+  tapizados_cuero: 30000,
   tratamiento_vidrios: 10000
 };
 

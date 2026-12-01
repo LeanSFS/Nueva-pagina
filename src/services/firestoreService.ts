@@ -1396,19 +1396,49 @@ export const firestoreService = {
       }
 
       const list: CatalogService[] = [];
+      const toMigrate: CatalogService[] = [];
       snap.forEach(d => {
         const item = d.data() as CatalogService;
         const staticMatch = SERVICES.find(s => s.id === item.id);
-        list.push({
+        const normalized: CatalogService = {
           ...item,
           duration: item.duration || staticMatch?.duration || 60
-        });
+        };
+
+        // Migración única de precios vigentes (Exterior +$5.000 -> 20k/25k/35k, Cuero -> 30k)
+        if (
+          normalized.id === 'lavado_exterior' &&
+          (normalized.basePrice === 15000 || normalized.prices?.auto === 15000)
+        ) {
+          normalized.basePrice = 20000;
+          normalized.prices = { auto: 20000, suv: 25000, pickup: 35000 };
+          toMigrate.push(normalized);
+        } else if (
+          normalized.id === 'tapizados_cuero' &&
+          (normalized.basePrice === 15000 || normalized.prices?.auto === 15000)
+        ) {
+          normalized.basePrice = 30000;
+          normalized.prices = { auto: 30000, suv: 30000, pickup: 30000 };
+          toMigrate.push(normalized);
+        }
+
+        list.push(normalized);
       });
+
+      if (toMigrate.length > 0) {
+        toMigrate.forEach(srv => {
+          setDoc(doc(db, colPath, srv.id), {
+            ...srv,
+            isFeatured: srv.isFeatured ?? false
+          }, { merge: true }).catch(() => null);
+        });
+      }
+
       setLocalCache('lys_cache_services', list);
       return list;
     } catch (e) {
       console.warn("Firestore getServices error/timeout, using fallback:", e);
-      return getLocalCache<CatalogService[]>('lys_cache_services', SERVICES.map(s => ({
+      const cached = getLocalCache<CatalogService[]>('lys_cache_services', SERVICES.map(s => ({
         id: s.id,
         name: s.name,
         label: s.label,
@@ -1416,10 +1446,19 @@ export const firestoreService = {
         features: s.features,
         isFeatured: s.isFeatured ?? false,
         isHidden: (s as any).isHidden ?? false,
-        basePrice: s.basePrice || 15000,
-        prices: s.prices || { auto: 15000, suv: 20000, pickup: 30000 },
+        basePrice: s.basePrice || 20000,
+        prices: s.prices || { auto: 20000, suv: 25000, pickup: 35000 },
         duration: s.duration || 60
       })));
+      return cached.map(item => {
+        if (item.id === 'lavado_exterior' && (item.basePrice === 15000 || item.prices?.auto === 15000)) {
+          return { ...item, basePrice: 20000, prices: { auto: 20000, suv: 25000, pickup: 35000 } };
+        }
+        if (item.id === 'tapizados_cuero' && (item.basePrice === 15000 || item.prices?.auto === 15000)) {
+          return { ...item, basePrice: 30000, prices: { auto: 30000, suv: 30000, pickup: 30000 } };
+        }
+        return item;
+      });
     }
   },
 

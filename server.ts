@@ -764,7 +764,7 @@ app.get("/api/knowledge", (req, res) => {
         name: "Lavado Exterior",
         description: "Lavado artesanal con espuma pH neutro, llantas, pasaruedas, secado técnico sin rayas y sellador hidrofóbico.",
         duration_minutes: 90,
-        prices_ars: { auto: 15000, suv: 20000, pickup: 30000 }
+        prices_ars: { auto: 20000, suv: 25000, pickup: 35000 }
       },
       {
         id: "detallado_interior",
@@ -792,7 +792,7 @@ app.get("/api/knowledge", (req, res) => {
         name: "Tratamiento de Cuero",
         description: "Limpieza suave y nutrición humectante contra grietas y resequedad.",
         duration_minutes: 60,
-        prices_ars: { auto: 15000, suv: 18000, pickup: 20000 }
+        prices_ars: { auto: 30000, suv: 30000, pickup: 30000 }
       }
     ],
     packs: [

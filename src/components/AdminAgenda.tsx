@@ -312,6 +312,15 @@ export default function AdminAgenda({
     return dayBookings.filter(b => b.estado !== 'cancelado');
   }, [dayBookings]);
 
+  // Include any active booking registered with a legacy hour (e.g. 08:00, 12:00, 15:00) so it never disappears from the daily view
+  const displayedTimes = useMemo(() => {
+    const merged = new Set<string>(possibleTimes);
+    activeDayBookings.forEach(b => {
+      if (b.hora) merged.add(b.hora);
+    });
+    return Array.from(merged).sort((a, b) => a.localeCompare(b));
+  }, [possibleTimes, activeDayBookings]);
+
   const blockedBookingsForDay = useMemo(() => {
     return activeDayBookings.filter(b => b.tipo === 'BLOQUEO' || b.nombre?.includes('BLOQUEADO') || b.servicio?.includes('BLOQUEO'));
   }, [activeDayBookings]);
@@ -1239,14 +1248,15 @@ export default function AdminAgenda({
                 Ver Lunes Siguiente
               </button>
             </div>
-          ) : possibleTimes.length === 0 ? (
+          ) : displayedTimes.length === 0 ? (
             <div className="bg-zinc-900 border border-white/10 rounded-3xl p-12 text-center">
               <AlertCircle className="w-10 h-10 text-zinc-600 mx-auto mb-2" />
               <p className="text-zinc-400 text-sm">No hay horarios configurados para esta fecha.</p>
             </div>
           ) : (
             <div className="space-y-3">
-              {possibleTimes.map((timeSlot) => {
+              {displayedTimes.map((timeSlot) => {
+                const isLegacySlot = !possibleTimes.includes(timeSlot);
                 const details = getSlotDetails(timeSlot);
 
                 // A) SLOT LIBRE
@@ -1338,6 +1348,12 @@ export default function AdminAgenda({
                             </div>
 
                             {getStatusBadge(book.estado, isBlocked)}
+
+                            {isLegacySlot && !isBlocked && (
+                              <span className="bg-amber-500/20 text-amber-300 text-[10px] font-black uppercase tracking-wider px-2 py-0.5 rounded-md border border-amber-500/40">
+                                🕒 Horario anterior
+                              </span>
+                            )}
 
                             {isRecurrent && !isBlocked && (
                               <span className="bg-emerald-500/15 text-emerald-400 text-[10px] font-black uppercase tracking-wider px-2 py-0.5 rounded-md border border-emerald-500/30">

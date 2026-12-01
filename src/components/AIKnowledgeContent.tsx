@@ -41,11 +41,11 @@ export const AIKnowledgeContent: React.FC = () => {
         <div>
           <h2>Servicios Principales</h2>
           <ul>
-            <li>Lavado Exterior Artesanal (Snow Foam pH neutro, llantas, secado sin rayas y cera líquida) - Desde $15.000 ARS</li>
+            <li>Lavado Exterior Artesanal (Snow Foam pH neutro, llantas, secado sin rayas y cera líquida) - Desde $20.000 ARS</li>
             <li>Detallado Interior (Aspirado profundo, pincelado de ranuras, consola y protector UV mate) - Desde $20.000 ARS</li>
             <li>Limpieza de Techo (Espuma seca artesanal sin aflojar pegamento) - Desde $10.000 ARS</li>
             <li>Limpieza de Tapizados de Tela (Inyección y extracción profunda desinfectante) - Desde $40.000 ARS</li>
-            <li>Nutrición de Cuero (Limpieza suave y cremas humectantes orgánicas) - Desde $15.000 ARS</li>
+            <li>Nutrición de Cuero (Limpieza suave y cremas humectantes orgánicas) - Desde $30.000 ARS</li>
           </ul>
         </div>
 
