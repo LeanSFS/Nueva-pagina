@@ -17,7 +17,12 @@ import {
   Moon,
   Unlock,
 } from 'lucide-react';
-import { getApiUrl } from '../services/firestoreService.ts';
+import {
+  firestoreService,
+  getBackendApiBase,
+  getBackendApiUrl,
+  isStaticHost,
+} from '../services/firestoreService.ts';
 
 export interface PushPreferences {
   newBooking: boolean;
@@ -89,8 +94,10 @@ export default function AdminNotificationsModal({
   onStatusChange,
 }: AdminNotificationsModalProps) {
   const [env] = useState(detectEnvironment);
+  const [backendBase, setBackendBase] = useState<string>(() => getBackendApiBase());
   const [loading, setLoading] = useState(false);
   const [actionLoading, setActionLoading] = useState(false);
+  const [actionStatusText, setActionStatusText] = useState<string>('');
   const [testLoading, setTestLoading] = useState(false);
   const [savingPrefs, setSavingPrefs] = useState(false);
 
@@ -102,6 +109,40 @@ export default function AdminNotificationsModal({
   const [prefs, setPrefs] = useState<PushPreferences>(DEFAULT_PREFS);
   const [feedback, setFeedback] = useState<{ type: 'success' | 'error'; text: string } | null>(
     null
+  );
+
+  const fetchPushJson = useCallback(
+    async (endpoint: string, options?: RequestInit, baseOverride?: string) => {
+      const url = getBackendApiUrl(endpoint, baseOverride || backendBase);
+      const controller = new AbortController();
+      const timeoutId = setTimeout(() => controller.abort(), 50000);
+      try {
+        const res = await fetch(url, { ...options, signal: controller.signal });
+        const contentType = res.headers.get('content-type') || '';
+        if (!contentType.includes('application/json')) {
+          throw new Error(
+            res.status === 404
+              ? 'El servidor todavía no tiene desplegada la actualización de notificaciones. Publicá los cambios en el servidor e intentá de nuevo.'
+              : `El servidor respondió con un formato inesperado (HTTP ${res.status}). Verificá que el backend esté activo.`
+          );
+        }
+        const data = await res.json();
+        if (!res.ok) {
+          throw new Error(data?.error || `Error del servidor (HTTP ${res.status}).`);
+        }
+        return data;
+      } catch (err: any) {
+        if (err?.name === 'AbortError') {
+          throw new Error(
+            'El servidor tardó demasiado en responder (estaba despertando de reposo). Intentá tocar "Activar ahora" una vez más.'
+          );
+        }
+        throw err;
+      } finally {
+        clearTimeout(timeoutId);
+      }
+    },
+    [backendBase]
   );
 
   const getCurrentEndpoint = useCallback(async (): Promise<string | null> => {
@@ -120,31 +161,43 @@ export default function AdminNotificationsModal({
     setLoading(true);
     setFeedback(null);
     try {
+      let resolvedBase = getBackendApiBase();
+      if (isStaticHost()) {
+        try {
+          const arcaCfg = await firestoreService.getArcaConfig();
+          if (arcaCfg?.apiHost?.trim()) {
+            resolvedBase = getBackendApiBase(arcaCfg.apiHost);
+          }
+        } catch {
+          // use default Render base
+        }
+      }
+      setBackendBase(resolvedBase);
+
       if (typeof Notification !== 'undefined') {
         setPermission(Notification.permission);
       }
       const endpoint = await getCurrentEndpoint();
       const query = endpoint ? `?endpoint=${encodeURIComponent(endpoint)}` : '';
-      const res = await fetch(getApiUrl(`/api/push/status${query}`));
-      if (res.ok) {
-        const data = await res.json();
-        const active = Boolean(data.isSubscribed && endpoint);
-        setIsSubscribed(active);
-        setTotalDevices(Number(data.totalDevices) || 0);
-        if (data.preferences) {
-          setPrefs({ ...DEFAULT_PREFS, ...data.preferences });
-        }
-        onStatusChange?.(active);
+      const data = await fetchPushJson(`/api/push/status${query}`, undefined, resolvedBase);
+      const active = Boolean(data.isSubscribed && endpoint);
+      setIsSubscribed(active);
+      setTotalDevices(Number(data.totalDevices) || 0);
+      if (data.preferences) {
+        setPrefs({ ...DEFAULT_PREFS, ...data.preferences });
       }
-    } catch {
+      onStatusChange?.(active);
+    } catch (err: any) {
       setFeedback({
         type: 'error',
-        text: 'No se pudo consultar el estado de notificaciones del servidor.',
+        text:
+          err?.message ||
+          'No se pudo conectar con el servidor de notificaciones. Si está despertando de reposo, aguardá unos segundos y reintentá.',
       });
     } finally {
       setLoading(false);
     }
-  }, [getCurrentEndpoint, onStatusChange]);
+  }, [fetchPushJson, getCurrentEndpoint, onStatusChange]);
 
   useEffect(() => {
     if (isOpen) {
@@ -163,6 +216,7 @@ export default function AdminNotificationsModal({
 
   const handleEnable = async () => {
     setActionLoading(true);
+    setActionStatusText('Solicitando permiso...');
     setFeedback(null);
     try {
       if (!env.supportsPush) {
@@ -181,11 +235,12 @@ export default function AdminNotificationsModal({
         );
       }
 
-      const keyRes = await fetch(getApiUrl('/api/push/public-key'));
-      if (!keyRes.ok) throw new Error('No se pudo obtener la clave del servidor.');
-      const { publicKey } = await keyRes.json();
+      setActionStatusText('Conectando con el servidor...');
+      const keyData = await fetchPushJson('/api/push/public-key');
+      const publicKey = keyData?.publicKey;
       if (!publicKey) throw new Error('Clave pública de notificaciones no disponible.');
 
+      setActionStatusText('Registrando dispositivo...');
       const registration = await navigator.serviceWorker.register('/sw.js', { scope: '/' });
       await navigator.serviceWorker.ready;
 
@@ -197,7 +252,7 @@ export default function AdminNotificationsModal({
         });
       }
 
-      const subRes = await fetch(getApiUrl('/api/push/subscribe'), {
+      const subData = await fetchPushJson('/api/push/subscribe', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -205,8 +260,7 @@ export default function AdminNotificationsModal({
           deviceLabel: env.deviceLabel,
         }),
       });
-      const subData = await subRes.json();
-      if (!subRes.ok || !subData.ok) {
+      if (!subData.ok) {
         throw new Error(subData.error || 'No se pudo guardar la suscripción.');
       }
 
@@ -224,6 +278,7 @@ export default function AdminNotificationsModal({
       });
     } finally {
       setActionLoading(false);
+      setActionStatusText('');
     }
   };
 
@@ -239,15 +294,12 @@ export default function AdminNotificationsModal({
         await sub.unsubscribe().catch(() => null);
       }
       if (endpoint) {
-        const res = await fetch(getApiUrl('/api/push/unsubscribe'), {
+        const data = await fetchPushJson('/api/push/unsubscribe', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ endpoint }),
         });
-        if (res.ok) {
-          const data = await res.json();
-          setTotalDevices(Number(data.totalDevices) || 0);
-        }
+        setTotalDevices(Number(data.totalDevices) || 0);
       }
       setIsSubscribed(false);
       onStatusChange?.(false);
@@ -270,13 +322,12 @@ export default function AdminNotificationsModal({
     setFeedback(null);
     try {
       const endpoint = await getCurrentEndpoint();
-      const res = await fetch(getApiUrl('/api/push/test'), {
+      const data = await fetchPushJson('/api/push/test', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ endpoint }),
       });
-      const data = await res.json();
-      if (!res.ok || !data.sent) {
+      if (!data.sent) {
         throw new Error(
           data.error || 'No se pudo entregar la prueba. Verificá que las notificaciones estén activas.'
         );
@@ -300,15 +351,12 @@ export default function AdminNotificationsModal({
     setPrefs(next);
     setSavingPrefs(true);
     try {
-      const res = await fetch(getApiUrl('/api/push/preferences'), {
+      const data = await fetchPushJson('/api/push/preferences', {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(patch),
       });
-      if (res.ok) {
-        const data = await res.json();
-        if (data.preferences) setPrefs({ ...DEFAULT_PREFS, ...data.preferences });
-      }
+      if (data.preferences) setPrefs({ ...DEFAULT_PREFS, ...data.preferences });
     } catch {
       // keep optimistic state
     } finally {
@@ -444,7 +492,7 @@ export default function AdminNotificationsModal({
                     ) : (
                       <Bell className="w-3.5 h-3.5" />
                     )}
-                    <span>Activar ahora</span>
+                    <span>{actionLoading ? actionStatusText || 'Activando...' : 'Activar ahora'}</span>
                   </button>
                 )}
               </div>

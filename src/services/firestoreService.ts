@@ -130,10 +130,46 @@ function setLocalCache<T>(key: string, value: T): void {
   } catch (e) {}
 }
 
+export const DEFAULT_BACKEND_API_URL = 'https://nueva-pagina.onrender.com';
+
 export function isStaticHost(): boolean {
   if (typeof window === 'undefined') return false;
   const host = window.location.hostname;
   return host.includes('github.io') || host.includes('lyslavados.com');
+}
+
+export function getBackendApiBase(customBase?: string): string {
+  if (typeof window !== 'undefined') {
+    const host = window.location.hostname;
+    const isLocalOrFullStack =
+      host.includes('localhost') ||
+      host === '127.0.0.1' ||
+      host.includes('run.app') ||
+      host.includes('onrender.com');
+    if (isLocalOrFullStack) {
+      return window.location.origin;
+    }
+  }
+  const cleanCustom = customBase?.trim().replace(/\/+$/, '');
+  if (cleanCustom && (cleanCustom.startsWith('https://') || cleanCustom.startsWith('http://'))) {
+    return cleanCustom;
+  }
+  try {
+    const savedArca = getLocalCache<{ apiHost?: string } | null>('lys_arca_config', null);
+    const savedHost = savedArca?.apiHost?.trim().replace(/\/+$/, '');
+    if (savedHost && (savedHost.startsWith('https://') || savedHost.startsWith('http://'))) {
+      return savedHost;
+    }
+  } catch {
+    // ignore storage errors
+  }
+  return DEFAULT_BACKEND_API_URL;
+}
+
+export function getBackendApiUrl(endpoint: string, customBase?: string): string {
+  if (endpoint.startsWith('http://') || endpoint.startsWith('https://')) return endpoint;
+  const normalized = endpoint.startsWith('/') ? endpoint : `/${endpoint}`;
+  return `${getBackendApiBase(customBase)}${normalized}`;
 }
 
 export function getApiUrl(endpoint: string): string {
@@ -728,13 +764,20 @@ export const firestoreService = {
       blockedSlots: hoursToBlock
     };
 
-    // Synchronize to server-side persistent database (shared across all devices)
+    // Synchronize to server-side persistent database & trigger admin push notification
     try {
-      await fetch(getApiUrl('/api/bookings'), {
+      const bookingEndpoint = getBackendApiUrl('/api/bookings');
+      const syncPromise = fetch(bookingEndpoint, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ ...booking, servicio: fullServicio, direccion: fullDireccion, isBlocked })
       });
+      if (isStaticHost()) {
+        // Non-blocking on static host so cold-start backend wake-up never delays customer booking
+        syncPromise.catch(() => null);
+      } else {
+        await syncPromise;
+      }
     } catch (err) {
       console.warn('Could not sync booking to server /api/bookings:', err);
     }
@@ -804,16 +847,19 @@ export const firestoreService = {
     const filteredTaken = localTaken.filter(ts => !hoursToBlockSet.has(ts.id));
     setLocalCache('lys_cache_taken_slots', filteredTaken);
 
-    // 3. Await server-side persistent deletion (guarantees next fetch / reload has it deleted)
+    // 3. Synchronize deletion to server backend (triggers cancellation push notification)
     try {
-      await withTimeout(
-        fetch(getApiUrl(`/api/bookings/${encodeURIComponent(bookingId)}`), {
-          method: 'DELETE',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ fecha, hora, blockedSlots: hoursToBlock })
-        }),
-        3500
-      );
+      const delUrl = getBackendApiUrl(`/api/bookings/${encodeURIComponent(bookingId)}`);
+      const delReq = fetch(delUrl, {
+        method: 'DELETE',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ fecha, hora, blockedSlots: hoursToBlock })
+      });
+      if (isStaticHost()) {
+        delReq.catch(() => null);
+      } else {
+        await withTimeout(delReq, 3500);
+      }
     } catch (serverErr) {
       console.warn('Notice from server delete (continuing):', serverErr);
     }
@@ -1254,9 +1300,9 @@ export const firestoreService = {
     filtered.unshift(movement);
     setLocalCache('lys_cache_movements', filtered);
 
-    // 2. Persist to server backend immediately
+    // 2. Persist to server backend immediately (keeps push Caja reminder scheduler up to date)
     try {
-      fetch(getApiUrl('/api/movements'), {
+      fetch(getBackendApiUrl('/api/movements'), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(movement)

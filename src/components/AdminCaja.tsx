@@ -42,7 +42,7 @@ import AdminRendimientos from './AdminRendimientos.tsx';
 import AdminMetrics from './AdminMetrics.tsx';
 import AdminArcaFacturacion from './AdminArcaFacturacion.tsx';
 import AdminNotificationsModal from './AdminNotificationsModal.tsx';
-import { firestoreService, Movement, Booking, sanitizeImageUrl, DomicilioConfig, getApiUrl } from '../services/firestoreService.ts';
+import { firestoreService, Movement, Booking, sanitizeImageUrl, DomicilioConfig, getBackendApiUrl } from '../services/firestoreService.ts';
 import { ArcaConfig, ArcaFacturaRecord } from '../types.ts';
 import { auth } from '../services/firebase.ts';
 import { SERVICES } from '../constants.ts';
@@ -1203,7 +1203,7 @@ ${factura.qrUrl ? `🔗 Validar en ARCA/AFIP: ${factura.qrUrl}` : ''}
   useEffect(() => {
     if (!isAuthorized || (bookings.length === 0 && allMovements.length === 0)) return;
     const timer = setTimeout(() => {
-      fetch(getApiUrl('/api/push/sync-context'), {
+      fetch(getBackendApiUrl('/api/push/sync-context', arcaConfig?.apiHost), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -1213,7 +1213,7 @@ ${factura.qrUrl ? `🔗 Validar en ARCA/AFIP: ${factura.qrUrl}` : ''}
       }).catch(() => null);
     }, 800);
     return () => clearTimeout(timer);
-  }, [isAuthorized, bookings, allMovements]);
+  }, [isAuthorized, bookings, allMovements, arcaConfig?.apiHost]);
 
   if (authChecking) {
     return (
