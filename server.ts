@@ -1127,6 +1127,25 @@ app.get("/api/push/status", (req, res) => {
   return res.json(PushService.getStatus(endpoint));
 });
 
+app.get("/api/push/today-summary", async (_req, res) => {
+  try {
+    const state = await PushService.resolveTodayCloudState(getServerBookings, getServerMovements);
+    return res.json({
+      fecha: state.todayStr,
+      turnosHoy: state.todayBookings.length,
+      horariosOcupados: state.todayBookings.map((b) => ({
+        hora: b.hora,
+        nombre: b.nombre,
+        servicio: b.servicio || "",
+      })),
+      bloquesLibres: state.freeBlocks,
+      cloudSlotsDetectados: state.cloudSlotsCount,
+    });
+  } catch (err: any) {
+    return res.status(500).json({ error: err?.message || "Error consultando agenda en la nube." });
+  }
+});
+
 app.post("/api/push/subscribe", (req, res) => {
   const { subscription, deviceLabel } = req.body || {};
   const result = PushService.subscribe(subscription, deviceLabel);

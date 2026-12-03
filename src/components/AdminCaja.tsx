@@ -1199,10 +1199,13 @@ ${factura.qrUrl ? `🔗 Validar en ARCA/AFIP: ${factura.qrUrl}` : ''}
     return () => { cancelled = true; };
   }, [isAuthorized]);
 
-  // Mirror live Firestore bookings & movements to the server push scheduler
+  // Mirror live Firestore bookings & movements to the server push scheduler and cloud push snapshot
   useEffect(() => {
     if (!isAuthorized || (bookings.length === 0 && allMovements.length === 0)) return;
     const timer = setTimeout(() => {
+      if (bookings.length > 0) {
+        firestoreService.savePushAgendaSnapshot(bookings).catch(() => null);
+      }
       fetch(getBackendApiUrl('/api/push/sync-context', arcaConfig?.apiHost), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },

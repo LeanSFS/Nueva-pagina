@@ -1758,6 +1758,41 @@ export const firestoreService = {
     }
   },
 
+  async savePushAgendaSnapshot(bookings: Booking[]): Promise<void> {
+    try {
+      const now = new Date();
+      const todayStr = new Intl.DateTimeFormat('en-CA', {
+        timeZone: 'America/Argentina/Buenos_Aires',
+        year: 'numeric',
+        month: '2-digit',
+        day: '2-digit',
+      }).format(now);
+
+      // Keep only today & upcoming bookings (privacy-safe: first name only, no phone/address)
+      const upcoming = bookings
+        .filter((b) => b && b.id && b.fecha && b.fecha >= todayStr && b.estado !== 'cancelado')
+        .slice(0, 120)
+        .map((b) => ({
+          id: b.id,
+          fecha: b.fecha,
+          hora: b.hora,
+          nombre: (b.nombre || 'Cliente').trim().split(/\s+/)[0].slice(0, 40),
+          tipo: (b.tipo || 'Auto').slice(0, 40),
+          servicio: (b.servicio || 'Lavado').slice(0, 120),
+          estado: b.estado || 'confirmado',
+          blockedSlots: sanitizeBlockedSlots(b.fecha, b.hora, b.blockedSlots, b.servicio),
+        }));
+
+      const clean = cleanFirestoreData({
+        bookings: upcoming,
+        lastUpdated: new Date().toISOString(),
+      });
+      await withTimeout(setDoc(doc(db, 'settings', 'push_agenda_sync'), clean), 4000);
+    } catch {
+      // Non-fatal if user is not signed in with Google Admin
+    }
+  },
+
   async importFromGoogleSheets(customUrl?: string): Promise<{ success: boolean; count: number; error?: string }> {
     try {
       const url = customUrl || 'https://docs.google.com/spreadsheets/d/1SDYaW0TBtLao-QJOC6TVlkoaRG7x6Ft4GcPudlGzbZc/export?format=csv';
