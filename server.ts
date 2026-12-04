@@ -75,6 +75,26 @@ app.post("/api/schedule/unblock-day", (req, res) => {
     unblockedSlots
   };
   saveScheduleOverrides(updated);
+
+  // Also purge manual blocks (never real client bookings) from local server stores
+  const isManualBlock = (b: any) =>
+    b?.tipo === "BLOQUEO" ||
+    String(b?.nombre || "").toUpperCase().includes("BLOQUEADO") ||
+    String(b?.servicio || "").toUpperCase().includes("BLOQUEO") ||
+    String(b?.id || "").startsWith("block_") ||
+    String(b?.id || "").startsWith("slot_");
+
+  const bookings = getServerBookings();
+  const keptBookings = bookings.filter(b => !(b.fecha === fecha && isManualBlock(b)));
+  if (keptBookings.length !== bookings.length) {
+    saveServerBookings(keptBookings);
+  }
+  const takenSlots = getServerTakenSlots();
+  const keptSlots = takenSlots.filter(s => !(s.fecha === fecha && s.isBlocked));
+  if (keptSlots.length !== takenSlots.length) {
+    saveServerTakenSlots(keptSlots);
+  }
+
   return res.json({ success: true, overrides: updated });
 });
 
@@ -92,6 +112,32 @@ app.post("/api/schedule/unblock-slot", (req, res) => {
     unblockedSlots: Array.from(unblockedSlots)
   };
   saveScheduleOverrides(updated);
+
+  // Also remove/shrink matching manual blocks (never real client bookings) in local server stores
+  const isManualBlock = (b: any) =>
+    b?.tipo === "BLOQUEO" ||
+    String(b?.nombre || "").toUpperCase().includes("BLOQUEADO") ||
+    String(b?.servicio || "").toUpperCase().includes("BLOQUEO") ||
+    String(b?.id || "").startsWith("block_") ||
+    String(b?.id || "").startsWith("slot_");
+
+  const bookings = getServerBookings();
+  const nextBookings = bookings.flatMap(b => {
+    if (b.fecha !== fecha || !isManualBlock(b)) return [b];
+    const slots = Array.isArray(b.blockedSlots) && b.blockedSlots.length > 0 ? b.blockedSlots : [b.hora];
+    if (b.hora !== hora && !slots.includes(hora)) return [b];
+    const remaining = slots.filter((h: string) => h !== hora);
+    if (remaining.length === 0) return [];
+    return [{ ...b, hora: remaining[0], blockedSlots: remaining }];
+  });
+  saveServerBookings(nextBookings);
+
+  const takenSlots = getServerTakenSlots();
+  const keptSlots = takenSlots.filter(s => !(s.id === slotKey && s.isBlocked));
+  if (keptSlots.length !== takenSlots.length) {
+    saveServerTakenSlots(keptSlots);
+  }
+
   return res.json({ success: true, overrides: updated });
 });
 
@@ -270,6 +316,21 @@ app.post("/api/bookings", (req, res) => {
     }
   }
   saveServerTakenSlots(takenSlots);
+
+  // Clear any stale unblock overrides for this booking's date/slots so re-blocking works cleanly
+  const currentOverrides = getScheduleOverrides();
+  const bookedSlotKeys = new Set(hoursToBlock.map((h: string) => `${booking.fecha}_${h}`));
+  const nextUnblockedDays = currentOverrides.unblockedDays.filter(d => d !== booking.fecha);
+  const nextUnblockedSlots = currentOverrides.unblockedSlots.filter(s => !bookedSlotKeys.has(s));
+  if (
+    nextUnblockedDays.length !== currentOverrides.unblockedDays.length ||
+    nextUnblockedSlots.length !== currentOverrides.unblockedSlots.length
+  ) {
+    saveScheduleOverrides({
+      unblockedDays: nextUnblockedDays,
+      unblockedSlots: nextUnblockedSlots
+    });
+  }
 
   // If previously marked deleted, unmark it
   const deletedIds = getServerDeletedBookingIds();

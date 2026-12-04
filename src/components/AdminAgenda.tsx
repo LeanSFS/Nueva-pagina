@@ -416,12 +416,29 @@ export default function AdminAgenda({
     };
   }, [activeDayBookings, possibleTimes]);
 
+  const isManualBlockBooking = useCallback((b: Partial<Booking> | null | undefined): boolean => {
+    if (!b) return false;
+    const id = String(b.id || '');
+    const tipo = String(b.tipo || '').toUpperCase();
+    const nombre = String(b.nombre || '').toUpperCase();
+    const servicio = String(b.servicio || '').toUpperCase();
+    return (
+      tipo === 'BLOQUEO' ||
+      nombre.includes('BLOQUEADO') ||
+      servicio.includes('BLOQUEO') ||
+      id.startsWith('block_') ||
+      id.startsWith('slot_')
+    );
+  }, []);
+
   // Helper to map slot to what's happening at that hour
   const getSlotDetails = useCallback((slotTime: string) => {
-    // 1. Is this the start hour of a booking?
-    const primaryBooking = activeDayBookings.find(b => b.hora === slotTime);
+    // 1. Is this the start hour of a booking? (Prefer real client booking if both share a slot)
+    const matchingAtStart = activeDayBookings.filter(b => b.hora === slotTime);
+    const primaryBooking =
+      matchingAtStart.find(b => !isManualBlockBooking(b)) || matchingAtStart[0];
     if (primaryBooking) {
-      const isManualBlock = primaryBooking.nombre.includes('BLOQUEADO');
+      const isManualBlock = isManualBlockBooking(primaryBooking);
       const durationMins = calculateDurationFromServiceName(primaryBooking.servicio);
       const blocked = sanitizeBlockedSlots(primaryBooking.fecha, primaryBooking.hora, primaryBooking.blockedSlots, primaryBooking.servicio);
       
@@ -435,13 +452,15 @@ export default function AdminAgenda({
     }
 
     // 2. Is this slot covered as an ongoing hour of a previous booking?
-    const parentBooking = activeDayBookings.find(b => {
+    const matchingOngoing = activeDayBookings.filter(b => {
       const slots = sanitizeBlockedSlots(b.fecha, b.hora, b.blockedSlots, b.servicio);
       return slots.includes(slotTime);
     });
+    const parentBooking =
+      matchingOngoing.find(b => !isManualBlockBooking(b)) || matchingOngoing[0];
 
     if (parentBooking) {
-      const isManualBlock = parentBooking.nombre.includes('BLOQUEADO');
+      const isManualBlock = isManualBlockBooking(parentBooking);
       const durationMins = calculateDurationFromServiceName(parentBooking.servicio);
       const blocked = sanitizeBlockedSlots(parentBooking.fecha, parentBooking.hora, parentBooking.blockedSlots, parentBooking.servicio);
       
@@ -462,7 +481,7 @@ export default function AdminAgenda({
       blockedSlots: [],
       isFirstSlot: false
     };
-  }, [activeDayBookings]);
+  }, [activeDayBookings, isManualBlockBooking]);
 
   // Status updates
   const handleUpdateStatus = async (id: string, newStatus: Booking['estado']) => {
@@ -574,7 +593,7 @@ export default function AdminAgenda({
   const handleUnblockDay = async (fecha: string) => {
     setLoading(true);
     setActionError(null);
-    setAllBookings(prev => prev.filter(b => !(b.fecha === fecha && (b.tipo === 'BLOQUEO' || b.nombre?.includes('BLOQUEADO') || b.id.startsWith('slot_') || b.id.startsWith('block_')))));
+    setAllBookings(prev => prev.filter(b => !(b.fecha === fecha && isManualBlockBooking(b))));
     try {
       await firestoreService.unblockDay(fecha);
       clearCache();
@@ -590,7 +609,16 @@ export default function AdminAgenda({
   const handleUnblockSlot = async (fecha: string, hora: string) => {
     setLoading(true);
     setActionError(null);
-    setAllBookings(prev => prev.filter(b => !(b.fecha === fecha && (b.hora === hora || (b.blockedSlots && b.blockedSlots.includes(hora))))));
+    setAllBookings(prev =>
+      prev.flatMap(b => {
+        if (b.fecha !== fecha || !isManualBlockBooking(b)) return [b];
+        const slots = b.blockedSlots && b.blockedSlots.length > 0 ? b.blockedSlots : [b.hora];
+        if (b.hora !== hora && !slots.includes(hora)) return [b];
+        const remaining = slots.filter(h => h !== hora);
+        if (remaining.length === 0) return [];
+        return [{ ...b, hora: remaining[0], blockedSlots: remaining }];
+      })
+    );
     try {
       await firestoreService.unblockSlot(fecha, hora);
       clearCache();
@@ -1305,10 +1333,10 @@ export default function AdminAgenda({
                 }
 
                 // B) SLOT DE INICIO DE TURNO PRINCIPAL (O BLOQUEO MANUAL PRINCIPAL)
-                if (details.type === 'primary_booking' && details.booking) {
+                if ((details.type === 'primary_booking' || details.type === 'block') && details.booking) {
                   const book = details.booking;
-                  const isBlocked = book.nombre.includes('BLOQUEADO');
-                  const telClean = book.telefono.replace(/\D/g, '');
+                  const isBlocked = details.type === 'block' || isManualBlockBooking(book);
+                  const telClean = (book.telefono || '').replace(/\D/g, '');
                   const isRecurrent = (customerVisits[telClean] || 0) > 1;
                   const blockedSlots = details.blockedSlots;
                   const durationHours = Math.round((details.durationMins / 60) * 10) / 10;

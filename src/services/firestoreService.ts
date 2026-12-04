@@ -720,6 +720,17 @@ export const firestoreService = {
     const hoursToBlock = sanitizeBlockedSlots(booking.fecha, booking.hora, booking.blockedSlots, booking.servicio);
     booking.blockedSlots = hoursToBlock;
 
+    // Clear any prior unblock overrides for this date/slots so re-blocking or re-booking works cleanly
+    const prevUnblockedDays = getLocalCache<string[]>('lys_unblocked_days', []);
+    if (prevUnblockedDays.includes(booking.fecha)) {
+      setLocalCache('lys_unblocked_days', prevUnblockedDays.filter(d => d !== booking.fecha));
+    }
+    const slotKeysToClear = new Set(hoursToBlock.map(h => `${booking.fecha}_${h}`));
+    const prevUnblockedSlots = getLocalCache<string[]>('lys_unblocked_slots', []);
+    if (prevUnblockedSlots.some(s => slotKeysToClear.has(s))) {
+      setLocalCache('lys_unblocked_slots', prevUnblockedSlots.filter(s => !slotKeysToClear.has(s)));
+    }
+
     // Save to local cache first
     const localBookings = getLocalCache<Booking[]>('lys_cache_bookings', []);
     if (!localBookings.some(b => b.id === booking.id)) {
@@ -730,7 +741,10 @@ export const firestoreService = {
     const localTaken = getLocalCache<TakenSlot[]>('lys_cache_taken_slots', []);
     for (const h of hoursToBlock) {
       const sId = `${booking.fecha}_${h}`;
-      if (!localTaken.some(ts => ts.id === sId)) {
+      const existingIdx = localTaken.findIndex(ts => ts.id === sId);
+      if (existingIdx >= 0) {
+        localTaken[existingIdx] = { id: sId, fecha: booking.fecha, hora: h, isBlocked };
+      } else {
         localTaken.push({ id: sId, fecha: booking.fecha, hora: h, isBlocked });
       }
     }
@@ -910,29 +924,100 @@ export const firestoreService = {
   },
 
   async unblockDay(fecha: string): Promise<void> {
-    // 1. Mark day in unblocked days set locally
+    const isBlock = (b: Partial<Booking> | null | undefined): boolean => {
+      if (!b) return false;
+      const id = String(b.id || '');
+      const tipo = String(b.tipo || '').toUpperCase();
+      const nombre = String(b.nombre || '').toUpperCase();
+      const servicio = String(b.servicio || '').toUpperCase();
+      return (
+        tipo === 'BLOQUEO' ||
+        nombre.includes('BLOQUEADO') ||
+        servicio.includes('BLOQUEO') ||
+        id.startsWith('block_') ||
+        id.startsWith('slot_')
+      );
+    };
+
+    // 1. Mark day in unblocked days set locally (only suppresses isBlocked === true manual blocks, never real bookings)
     const unblockedDays = new Set(getLocalCache<string[]>('lys_unblocked_days', []));
     unblockedDays.add(fecha);
     setLocalCache('lys_unblocked_days', Array.from(unblockedDays));
 
     // 2. Notify backend persistent storage across all clients
-    fetch(getApiUrl('/api/schedule/unblock-day'), {
+    fetch(getBackendApiUrl('/api/schedule/unblock-day'), {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ fecha })
     }).catch(() => null);
 
-    // 3. Remove all block bookings for this day from local cache
+    // 3. Collect all manual block booking IDs for this date from local cache and remove them locally
     const localBookings = getLocalCache<Booking[]>('lys_cache_bookings', []);
-    const filteredBookings = localBookings.filter(b => !(b.fecha === fecha && (b.tipo === 'BLOQUEO' || b.nombre?.includes('BLOQUEADO') || b.id.startsWith('slot_') || b.id.startsWith('block_'))));
+    const blockIdsToDelete = new Set<string>();
+    const filteredBookings = localBookings.filter(b => {
+      if (b.fecha === fecha && isBlock(b)) {
+        if (b.id) {
+          blockIdsToDelete.add(b.id);
+          this.markBookingDeleted(b.id);
+        }
+        return false;
+      }
+      return true;
+    });
     setLocalCache('lys_cache_bookings', filteredBookings);
 
-    // 4. Remove all blocked slots for this date from local taken slots
+    // 4. Remove all manual blocked slots for this date from local taken slots (preserve real client slots!)
     const localTaken = getLocalCache<TakenSlot[]>('lys_cache_taken_slots', []);
     const filteredTaken = localTaken.filter(ts => !(ts.fecha === fecha && ts.isBlocked));
     setLocalCache('lys_cache_taken_slots', filteredTaken);
 
-    // 5. Delete all blocked slots for this date from Firestore in cloud if permissions allow
+    // 5. Query Cloud Firestore bookings for this date so we ALSO delete manual block documents from `bookings`
+    try {
+      const bq = query(collection(db, 'bookings'), where('fecha', '==', fecha));
+      const bSnap = await withTimeout(getDocs(bq), 5000);
+      bSnap.forEach(d => {
+        const data = d.data() as Booking;
+        if (isBlock({ ...data, id: d.id })) {
+          blockIdsToDelete.add(d.id);
+          this.markBookingDeleted(d.id);
+        }
+      });
+    } catch (e) {
+      console.warn(`Could not query cloud bookings for day unblock ${fecha}:`, e);
+    }
+
+    // Delete each manual block booking document from Cloud Firestore + backend
+    for (const blockId of Array.from(blockIdsToDelete)) {
+      if (!blockId.startsWith('slot_')) {
+        try {
+          await withTimeout(deleteDoc(doc(db, 'bookings', blockId)), 5000);
+        } catch (err) {
+          console.warn(`Could not delete cloud block booking ${blockId}:`, err);
+        }
+        fetch(getBackendApiUrl(`/api/bookings/${encodeURIComponent(blockId)}`), {
+          method: 'DELETE',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ fecha })
+        }).catch(() => null);
+      }
+    }
+
+    // Clean deleted block IDs out of settings/bookings_registry if present
+    if (blockIdsToDelete.size > 0) {
+      try {
+        const regRef = doc(db, 'settings', 'bookings_registry');
+        const regSnap = await withTimeout(getDoc(regRef), 2500).catch(() => null);
+        if (regSnap && regSnap.exists()) {
+          const regData = regSnap.data();
+          if (Array.isArray(regData?.bookings)) {
+            const updatedReg = regData.bookings.filter((b: any) => !blockIdsToDelete.has(b?.id));
+            await setDoc(regRef, { bookings: updatedReg }, { merge: true }).catch(() => null);
+          }
+        }
+      } catch (e) {}
+    }
+
+    // 6. Delete all manual blocked slots (`isBlocked === true`) for this date from Firestore `taken_slots`
     try {
       const q = query(collection(db, 'taken_slots'), where('fecha', '==', fecha));
       const snap = await withTimeout(getDocs(q), 5000);
@@ -954,50 +1039,156 @@ export const firestoreService = {
     } catch (e) {
       console.warn(`Cloud unblock for day ${fecha} deferred, cleared locally:`, e);
     }
+
+    // 7. Refresh push agenda snapshot and notify UI
+    this.savePushAgendaSnapshot(filteredBookings).catch(() => null);
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(new CustomEvent('lys_booking_updated', { detail: { fecha, unblockedDay: true } }));
+    }
   },
 
   async unblockSlot(fecha: string, hora: string): Promise<void> {
     const sId = `${fecha}_${hora}`;
-    
+    const isBlock = (b: Partial<Booking> | null | undefined): boolean => {
+      if (!b) return false;
+      const id = String(b.id || '');
+      const tipo = String(b.tipo || '').toUpperCase();
+      const nombre = String(b.nombre || '').toUpperCase();
+      const servicio = String(b.servicio || '').toUpperCase();
+      return (
+        tipo === 'BLOQUEO' ||
+        nombre.includes('BLOQUEADO') ||
+        servicio.includes('BLOQUEO') ||
+        id.startsWith('block_') ||
+        id.startsWith('slot_')
+      );
+    };
+
     // 1. Mark in unblocked slots set locally
     const unblockedSlots = new Set(getLocalCache<string[]>('lys_unblocked_slots', []));
     unblockedSlots.add(sId);
     setLocalCache('lys_unblocked_slots', Array.from(unblockedSlots));
 
     // 2. Notify backend persistent storage across all clients
-    fetch(getApiUrl('/api/schedule/unblock-slot'), {
+    fetch(getBackendApiUrl('/api/schedule/unblock-slot'), {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ fecha, hora })
     }).catch(() => null);
 
-    // 3. Update local caches
+    // 3. Update local taken_slots cache (only remove if it's a manual block or matching slot)
     const localTaken = getLocalCache<TakenSlot[]>('lys_cache_taken_slots', []);
-    setLocalCache('lys_cache_taken_slots', localTaken.filter(ts => ts.id !== sId));
+    setLocalCache('lys_cache_taken_slots', localTaken.filter(ts => !(ts.id === sId && ts.isBlocked !== false)));
+
+    // 4. Collect matching manual block bookings from local cache AND Cloud Firestore
+    const blocksToDelete = new Set<string>();
+    const blocksToShrink = new Map<string, { hora: string; blockedSlots: string[] }>();
+
+    const processBlockBooking = (b: Booking) => {
+      if (b.fecha !== fecha || !isBlock(b)) return 'keep';
+      const slots = b.blockedSlots && b.blockedSlots.length > 0 ? b.blockedSlots : [b.hora];
+      if (b.hora !== hora && !slots.includes(hora)) return 'keep';
+      const remaining = slots.filter(h => h !== hora);
+      if (remaining.length === 0) {
+        if (b.id) {
+          blocksToDelete.add(b.id);
+          this.markBookingDeleted(b.id);
+        }
+        return 'delete';
+      } else {
+        if (b.id) {
+          blocksToShrink.set(b.id, { hora: remaining[0], blockedSlots: remaining });
+        }
+        return 'shrink';
+      }
+    };
 
     const localBookings = getLocalCache<Booking[]>('lys_cache_bookings', []);
-    const updatedBookings = localBookings.filter(b => {
-      if (b.fecha === fecha && (b.tipo === 'BLOQUEO' || b.nombre?.includes('BLOQUEADO') || b.id.startsWith('slot_') || b.id.startsWith('block_'))) {
-        const slots = b.blockedSlots || [b.hora];
-        if (slots.length <= 1 && slots.includes(hora)) return false;
-        if (slots.includes(hora)) {
-          b.blockedSlots = slots.filter(h => h !== hora);
-          return true;
-        }
+    const updatedBookings = localBookings.flatMap(b => {
+      const action = processBlockBooking(b);
+      if (action === 'delete') return [];
+      if (action === 'shrink' && b.id && blocksToShrink.has(b.id)) {
+        const next = blocksToShrink.get(b.id)!;
+        return [{ ...b, hora: next.hora, blockedSlots: next.blockedSlots }];
       }
-      return true;
+      return [b];
     });
     setLocalCache('lys_cache_bookings', updatedBookings);
 
-    // 4. Delete from Firestore if permitted
+    // Also query Cloud Firestore `bookings` for this date so zombie blocks (not in local cache) are cleaned too
     try {
-      const batch = writeBatch(db);
-      batch.delete(doc(db, 'taken_slots', sId));
-      await executeWithBackoff(async () => {
-        await withTimeout(batch.commit(), 6000);
+      const bq = query(collection(db, 'bookings'), where('fecha', '==', fecha));
+      const bSnap = await withTimeout(getDocs(bq), 5000);
+      bSnap.forEach(d => {
+        const data = { ...(d.data() as Booking), id: d.id };
+        processBlockBooking(data);
       });
     } catch (e) {
+      console.warn(`Could not query cloud bookings for slot unblock ${sId}:`, e);
+    }
+
+    // Apply deletions & updates to Cloud Firestore `bookings` collection + backend
+    for (const blockId of Array.from(blocksToDelete)) {
+      if (!blockId.startsWith('slot_')) {
+        try {
+          await withTimeout(deleteDoc(doc(db, 'bookings', blockId)), 5000);
+        } catch (err) {
+          console.warn(`Could not delete cloud block booking ${blockId}:`, err);
+        }
+        fetch(getBackendApiUrl(`/api/bookings/${encodeURIComponent(blockId)}`), {
+          method: 'DELETE',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ fecha, hora, blockedSlots: [hora] })
+        }).catch(() => null);
+      }
+    }
+
+    for (const [blockId, next] of blocksToShrink.entries()) {
+      if (!blockId.startsWith('slot_')) {
+        try {
+          await withTimeout(
+            updateDoc(doc(db, 'bookings', blockId), {
+              hora: next.hora,
+              blockedSlots: next.blockedSlots
+            }),
+            5000
+          );
+        } catch (err) {
+          console.warn(`Could not shrink cloud block booking ${blockId}:`, err);
+        }
+      }
+    }
+
+    // Clean deleted block IDs out of settings/bookings_registry if present
+    if (blocksToDelete.size > 0) {
+      try {
+        const regRef = doc(db, 'settings', 'bookings_registry');
+        const regSnap = await withTimeout(getDoc(regRef), 2500).catch(() => null);
+        if (regSnap && regSnap.exists()) {
+          const regData = regSnap.data();
+          if (Array.isArray(regData?.bookings)) {
+            const updatedReg = regData.bookings.filter((b: any) => !blocksToDelete.has(b?.id));
+            await setDoc(regRef, { bookings: updatedReg }, { merge: true }).catch(() => null);
+          }
+        }
+      } catch (e) {}
+    }
+
+    // 5. Delete slot from Cloud Firestore `taken_slots` ONLY if it is a manual block (preserve real client booking slots!)
+    try {
+      const slotRef = doc(db, 'taken_slots', sId);
+      const slotSnap = await withTimeout(getDoc(slotRef), 3500).catch(() => null);
+      if (!slotSnap || !slotSnap.exists() || slotSnap.data()?.isBlocked !== false) {
+        await withTimeout(deleteDoc(slotRef), 5000);
+      }
+    } catch (e) {
       console.warn(`Cloud unblock for slot ${sId} deferred, cleared locally:`, e);
+    }
+
+    // 6. Refresh push agenda snapshot and notify UI
+    this.savePushAgendaSnapshot(updatedBookings).catch(() => null);
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(new CustomEvent('lys_booking_updated', { detail: { fecha, hora, unblockedSlot: true } }));
     }
   },
 
@@ -1105,7 +1296,10 @@ export const firestoreService = {
           if (Array.isArray(sSlots)) {
             sSlots.forEach(s => {
               if (s && s.id && s.fecha >= todayStr) {
-                if (!unblockedDays.has(s.fecha) && !unblockedSlots.has(s.id) && !unblockedSlots.has(`${s.fecha}_${s.hora}`)) {
+                const suppressedByOverride =
+                  Boolean(s.isBlocked) &&
+                  (unblockedDays.has(s.fecha) || unblockedSlots.has(s.id) || unblockedSlots.has(`${s.fecha}_${s.hora}`));
+                if (!suppressedByOverride) {
                   resMap.set(s.id, s);
                 }
               }
@@ -1124,7 +1318,10 @@ export const firestoreService = {
         snap.forEach(docSnap => {
           const data = docSnap.data() as TakenSlot;
           if (data && data.id) {
-            if (!unblockedDays.has(data.fecha) && !unblockedSlots.has(data.id) && !unblockedSlots.has(`${data.fecha}_${data.hora}`)) {
+            const suppressedByOverride =
+              Boolean(data.isBlocked) &&
+              (unblockedDays.has(data.fecha) || unblockedSlots.has(data.id) || unblockedSlots.has(`${data.fecha}_${data.hora}`));
+            if (!suppressedByOverride) {
               resMap.set(data.id, data);
             }
           }
@@ -1139,13 +1336,20 @@ export const firestoreService = {
         const activeBookings = allBookings.filter(b => b.fecha >= todayStr && b.estado !== 'cancelado');
 
         for (const bk of activeBookings) {
-          if (unblockedDays.has(bk.fecha)) continue;
+          const isManualBlock =
+            bk.tipo === 'BLOQUEO' ||
+            bk.nombre?.includes('BLOQUEADO') ||
+            bk.servicio?.includes('BLOQUEO') ||
+            bk.id.startsWith('block_') ||
+            bk.id.startsWith('slot_');
+
+          if (isManualBlock && unblockedDays.has(bk.fecha)) continue;
 
           const hoursToBlock = sanitizeBlockedSlots(bk.fecha, bk.hora, bk.blockedSlots, bk.servicio);
 
           for (const h of hoursToBlock) {
             const sId = `${bk.fecha}_${h}`;
-            if (unblockedDays.has(bk.fecha) || unblockedSlots.has(sId) || unblockedSlots.has(`${bk.fecha}_${h}`)) {
+            if (isManualBlock && (unblockedDays.has(bk.fecha) || unblockedSlots.has(sId) || unblockedSlots.has(`${bk.fecha}_${h}`))) {
               continue;
             }
             if (!resMap.has(sId)) {
@@ -1153,7 +1357,7 @@ export const firestoreService = {
                 id: sId,
                 fecha: bk.fecha,
                 hora: h,
-                isBlocked: false
+                isBlocked: isManualBlock
               });
             }
           }
@@ -1162,13 +1366,13 @@ export const firestoreService = {
         console.warn('Silent warning parsing active bookings for extra blocked slots:', err);
       }
 
-      // Guarantee any override unblocked slots or days are purged from resMap
-      unblockedSlots.forEach(sId => resMap.delete(sId));
-      unblockedDays.forEach(d => {
-        for (const k of Array.from(resMap.keys())) {
-          if (k.startsWith(d)) resMap.delete(k);
+      // Only purge manual-block (`isBlocked === true`) entries matching unblock overrides — never wipe real client bookings
+      for (const [k, slot] of Array.from(resMap.entries())) {
+        if (!slot.isBlocked) continue;
+        if (unblockedSlots.has(k) || unblockedDays.has(slot.fecha)) {
+          resMap.delete(k);
         }
-      });
+      }
 
       const resList = Array.from(resMap.values());
       setLocalCache('lys_cache_taken_slots', resList);
@@ -1177,7 +1381,13 @@ export const firestoreService = {
       console.warn("Firestore getPublicTakenSlots error/timeout, using local cache:", e);
       let todayStr = new Date().toISOString().split('T')[0];
       const localTaken = getLocalCache<TakenSlot[]>('lys_cache_taken_slots', []);
-      return localTaken.filter(ts => ts.fecha >= todayStr && !unblockedDays.has(ts.fecha) && !unblockedSlots.has(ts.id) && !unblockedSlots.has(`${ts.fecha}_${ts.hora}`));
+      return localTaken.filter(ts => {
+        if (ts.fecha < todayStr) return false;
+        if (ts.isBlocked && (unblockedDays.has(ts.fecha) || unblockedSlots.has(ts.id) || unblockedSlots.has(`${ts.fecha}_${ts.hora}`))) {
+          return false;
+        }
+        return true;
+      });
     }
   },
 
@@ -1768,9 +1978,24 @@ export const firestoreService = {
         day: '2-digit',
       }).format(now);
 
-      // Keep only today & upcoming bookings (privacy-safe: first name only, no phone/address)
+      // Keep only today & upcoming REAL client bookings (privacy-safe: first name only, no phone/address, exclude manual blocks)
       const upcoming = bookings
-        .filter((b) => b && b.id && b.fecha && b.fecha >= todayStr && b.estado !== 'cancelado')
+        .filter((b) => {
+          if (!b || !b.id || !b.fecha || b.fecha < todayStr || b.estado === 'cancelado') return false;
+          const tipo = String(b.tipo || '').toUpperCase();
+          const nombre = String(b.nombre || '').toUpperCase();
+          const servicio = String(b.servicio || '').toUpperCase();
+          if (
+            tipo === 'BLOQUEO' ||
+            nombre.includes('BLOQUEADO') ||
+            servicio.includes('BLOQUEO') ||
+            b.id.startsWith('block_') ||
+            b.id.startsWith('slot_')
+          ) {
+            return false;
+          }
+          return true;
+        })
         .slice(0, 120)
         .map((b) => ({
           id: b.id,
