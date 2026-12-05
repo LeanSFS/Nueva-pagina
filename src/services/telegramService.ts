@@ -72,6 +72,10 @@ export const telegramService = {
     fecha: string;
     hora: string;
     direccion: string;
+    modalidad?: 'taller' | 'domicilio';
+    precioTotal?: number;
+    recargoDomicilio?: number;
+    indicacionesDomicilio?: string;
   }): Promise<boolean> {
     try {
       const settings = await this.getSettings();
@@ -80,30 +84,56 @@ export const telegramService = {
         return false;
       }
 
+      const escapeHtml = (v: string) =>
+        String(v || '')
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;');
+
       // Format date beautifully (YYYY-MM-DD -> DD/MM/YYYY)
       const parts = booking.fecha.split('-');
       const formattedDate = parts.length === 3 ? `${parts[2]}/${parts[1]}/${parts[0]}` : booking.fecha;
+      const modalidadLabel =
+        booking.modalidad === 'domicilio'
+          ? '🏠 A domicilio'
+          : '📍 Nuestro domicilio (Venezuela 1659)';
+      const priceLine =
+        typeof booking.precioTotal === 'number' && booking.precioTotal > 0
+          ? `💰 <b>Total:</b> $${Math.round(booking.precioTotal).toLocaleString('es-AR')}${
+              booking.modalidad === 'domicilio' && booking.recargoDomicilio && booking.recargoDomicilio > 0
+                ? ` (incl. viático $${Math.round(booking.recargoDomicilio).toLocaleString('es-AR')})`
+                : ''
+            }\n`
+          : '';
+      const notesLine = booking.indicacionesDomicilio?.trim()
+        ? `📝 <b>Ref:</b> ${escapeHtml(booking.indicacionesDomicilio.trim())}\n`
+        : '';
 
-      const text = `📅 *NUEVO TURNO RESERVADO* 🧼\n\n` +
-        `👤 *Cliente:* ${booking.nombre}\n` +
-        `📞 *Teléfono:* ${booking.telefono}\n` +
-        `🚗 *Vehículo:* ${booking.tipo}\n` +
-        `🧼 *Servicio:* ${booking.servicio}\n` +
-        `📆 *Fecha:* ${formattedDate}\n` +
-        `⏰ *Hora:* ${booking.hora} hs\n` +
-        `📍 *Dirección:* ${booking.direccion}\n\n` +
-        `⚡ _Enviado automáticamente por LyS Lavados_`;
+      const text =
+        `📅 <b>NUEVO TURNO RESERVADO</b> 🧼\n\n` +
+        `👤 <b>Cliente:</b> ${escapeHtml(booking.nombre)}\n` +
+        `📞 <b>Teléfono:</b> ${escapeHtml(booking.telefono)}\n` +
+        `🚗 <b>Vehículo:</b> ${escapeHtml(booking.tipo)}\n` +
+        `🧼 <b>Servicio:</b> ${escapeHtml(booking.servicio)}\n` +
+        priceLine +
+        `📆 <b>Fecha:</b> ${escapeHtml(formattedDate)}\n` +
+        `⏰ <b>Hora:</b> ${escapeHtml(booking.hora)} hs\n` +
+        `🚚 <b>Modalidad:</b> ${modalidadLabel}\n` +
+        `📍 <b>Dirección:</b> ${escapeHtml(booking.direccion)}\n` +
+        notesLine +
+        `\n⚡ <i>Enviado automáticamente por LyS Lavados</i>`;
 
-      const url = `https://api.telegram.org/bot${settings.botToken}/sendMessage`;
+      const url = `https://api.telegram.org/bot${settings.botToken.trim()}/sendMessage`;
       const response = await fetch(url, {
         method: 'POST',
+        keepalive: true,
         headers: {
           'Content-Type': 'application/json'
         },
         body: JSON.stringify({
-          chat_id: settings.chatId,
-          text: text,
-          parse_mode: 'Markdown'
+          chat_id: settings.chatId.trim(),
+          text,
+          parse_mode: 'HTML'
         })
       });
 

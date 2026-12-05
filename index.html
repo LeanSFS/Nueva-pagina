@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="es">
+<html lang="es-AR">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
@@ -9,46 +9,90 @@
     <link rel="icon" type="image/png" sizes="16x16" href="/favicon-16x16.png" />
     <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
     <link rel="manifest" href="/site.webmanifest" />
-    <meta name="theme-color" content="#000000" />
+    <meta name="theme-color" content="#060606" />
     <meta name="application-name" content="LyS Lavados" />
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black" />
     <meta name="apple-mobile-web-app-title" content="LyS Lavados" />
     <link rel="canonical" href="https://lyslavados.com/" />
-    
-    <!-- Primary SEO Meta Tags for Google (High-CTR Search Intent) -->
-    <title>Lavadero de Autos en Cipolletti • Detailing y Estética Vehicular | LyS Lavados</title>
-    <meta name="title" content="Lavadero de Autos en Cipolletti • Detailing y Estética Vehicular | LyS Lavados" />
-    <meta name="description" content="Lavadero de autos y estética automotriz en Cipolletti (Venezuela 1659). Lavado exterior artesanal sin rayas, limpieza de tapizados y habitáculo. ¡Agendá tu Turno Online en 30s!" />
-    <meta name="keywords" content="lavadero de autos cipolletti, detailing cipolletti, estetica vehicular cipolletti, lavado de autos neuquen, limpieza de tapizados cipolletti, pulido de autos rio negro, lavado de autos artesanal, lys lavados, turno express lavado autos, lavado de tapizados neuquen" />
+
+    <!-- Preload above-the-fold responsive hero image for fast mobile LCP -->
+    <link
+      rel="preload"
+      as="image"
+      type="image/webp"
+      imagesrcset="/hero-480.webp?v=2 480w, /hero-800.webp?v=2 800w, /hero-1024.webp?v=2 1024w"
+      imagesizes="(max-width: 640px) 100vw, (max-width: 1024px) 92vw, 540px"
+      fetchpriority="high"
+    />
+
+    <!-- Non-blocking Google Fonts (swap) so typography never delays First Paint or LCP -->
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      rel="stylesheet"
+      href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;600;700;800&family=Outfit:wght@700;800&display=swap"
+      media="print"
+      onload="this.media='all'"
+    />
+    <noscript>
+      <link
+        rel="stylesheet"
+        href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;600;700;800&family=Outfit:wght@700;800&display=swap"
+      />
+    </noscript>
+
+    <!-- Primary SEO Meta Tags -->
+    <title>Lavado y Detailing a Domicilio en Cipolletti | LyS Lavados</title>
+    <meta name="title" content="Lavado y Detailing a Domicilio en Cipolletti | LyS Lavados" />
+    <meta
+      name="description"
+      content="Lavado y detailing a domicilio en Cipolletti (llevo máquinas y productos; solo necesitás canilla y enchufe) o traelo a nuestro domicilio en Venezuela 1659. Consultá precios y reservá online."
+    />
+    <meta
+      name="keywords"
+      content="lavado a domicilio cipolletti, detailing cipolletti, lavadero de autos cipolletti, limpieza de tapizados cipolletti, estetica vehicular cipolletti, lys lavados, abono mensual lavado autos cipolletti"
+    />
     <meta name="author" content="LyS Lavados" />
     <meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1" />
 
-    <!-- Local SEO Geo Meta Tags (Google Local & Maps Ranking) -->
+    <!-- Local SEO Geo Meta Tags -->
     <meta name="geo.region" content="AR-R" />
     <meta name="geo.placename" content="Cipolletti, Río Negro, Argentina" />
     <meta name="geo.position" content="-38.9338;-67.9904" />
     <meta name="ICBM" content="-38.9338, -67.9904" />
 
-    <!-- Rich Link Previews (Open Graph / WhatsApp / Facebook) -->
-    <meta property="og:title" content="Lavadero de Autos en Cipolletti • LyS Lavados" />
-    <meta property="og:description" content="Estética vehicular y detailing artesanal en Cipolletti. Lavado exterior Snow Foam, tapizados y desinfección. Agendá tu turno online." />
-    <meta property="og:image" content="https://ais-pre-xhi2yqr5a2veqlnfganuuf-12804574784.us-east1.run.app/logo.png" />
-    <meta property="og:image:secure_url" content="https://ais-pre-xhi2yqr5a2veqlnfganuuf-12804574784.us-east1.run.app/logo.png" />
-    <meta property="og:image:type" content="image/png" />
-    <meta property="og:image:width" content="512" />
-    <meta property="og:image:height" content="512" />
+    <!-- Open Graph (WhatsApp / Instagram / Facebook) -->
+    <meta property="og:title" content="Lavado y Detailing a Domicilio en Cipolletti | LyS Lavados" />
+    <meta
+      property="og:description"
+      content="Vamos a tu domicilio en Cipolletti con máquinas y productos (necesitás canilla y enchufe) o traé tu vehículo a nuestro domicilio en Venezuela 1659. Ver precio y horarios online."
+    />
+    <meta property="og:image" content="https://lyslavados.com/og-lys-lavados.jpg" />
+    <meta property="og:image:secure_url" content="https://lyslavados.com/og-lys-lavados.jpg" />
+    <meta property="og:image:type" content="image/jpeg" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
     <meta property="og:url" content="https://lyslavados.com/" />
     <meta property="og:type" content="website" />
     <meta property="og:site_name" content="LyS Lavados" />
     <meta property="og:locale" content="es_AR" />
-    
+
+    <!-- Twitter Card -->
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="Lavado y Detailing a Domicilio en Cipolletti | LyS Lavados" />
+    <meta
+      name="twitter:description"
+      content="Lavado y detailing a domicilio en Cipolletti o trayéndolo a nuestro domicilio (Venezuela 1659). Consultá precios y reservá tu horario online."
+    />
+    <meta name="twitter:image" content="https://lyslavados.com/og-lys-lavados.jpg" />
+
     <!-- AI / LLMs Machine-Readable Knowledge Base Discovery -->
     <link rel="alternate" type="text/markdown" href="/llms.txt" title="LLM Knowledge Base" />
     <link rel="alternate" type="text/markdown" href="/llms-full.txt" title="Full LLM Knowledge Base" />
 
-    <!-- Structured Data (Schema.org) for Google Rich Snippets & AI Engines -->
+    <!-- Structured Data (Schema.org) unified with live modalities, services & official WhatsApp -->
     <script type="application/ld+json">
     {
       "@context": "https://schema.org",
@@ -56,13 +100,13 @@
         {
           "@type": "AutoRepair",
           "@id": "https://lyslavados.com/#business",
-          "name": "LyS Lavados • Estética Vehicular de Autor",
-          "alternateName": ["LyS Detailing Cipolletti", "LyS Lavados", "LyS Car Detailing"],
+          "name": "LyS Lavados",
+          "alternateName": ["LyS Lavados Cipolletti", "LyS Detailing Cipolletti"],
           "url": "https://lyslavados.com",
-          "logo": "https://lyslavados.com/logo.png",
-          "image": "https://lyslavados.com/logo.png",
-          "description": "Centro de estética automotriz y detailing artesanal en Cipolletti. Especialistas en lavado exterior con espuma activa pH neutro sin rayas, detallado de interiores, limpieza profunda de tapizados y nutrición de cuero.",
-          "telephone": "+54 9 299 572-8889",
+          "logo": "https://lyslavados.com/logo-nav.png",
+          "image": "https://lyslavados.com/og-lys-lavados.jpg",
+          "description": "Lavado y detailing a domicilio en Cipolletti (llevamos máquinas y productos; el cliente solo necesita canilla y enchufe) o trayendo el vehículo con turno previo a nuestro domicilio en Venezuela 1659.",
+          "telephone": "+54 9 299 576-0611",
           "priceRange": "$$",
           "paymentAccepted": ["Efectivo", "Transferencia Bancaria", "Mercado Pago"],
           "currenciesAccepted": "ARS",
@@ -101,19 +145,8 @@
             }
           ],
           "areaServed": [
-            { "@type": "City", "name": "Cipolletti" },
-            { "@type": "City", "name": "Neuquén" },
-            { "@type": "City", "name": "Fernández Oro" },
-            { "@type": "City", "name": "Allen" },
-            { "@type": "City", "name": "Cinco Saltos" }
+            { "@type": "City", "name": "Cipolletti" }
           ],
-          "aggregateRating": {
-            "@type": "AggregateRating",
-            "ratingValue": "5.0",
-            "reviewCount": "54",
-            "bestRating": "5",
-            "worstRating": "1"
-          },
           "sameAs": [
             "https://instagram.com/lys.lavados",
             "https://facebook.com/lys.lavados"
@@ -131,7 +164,7 @@
             },
             "result": {
               "@type": "Reservation",
-              "name": "Turno de Estética Automotriz"
+              "name": "Turno de Lavado y Detailing"
             }
           },
           "hasOfferCatalog": {
@@ -142,8 +175,8 @@
                 "@type": "Offer",
                 "itemOffered": {
                   "@type": "Service",
-                  "name": "Lavado Exterior Artesanal",
-                  "description": "Lavado minucioso con Snow Foam pH neutro, llantas, pasaruedas, secado técnico sin rayas y cera hidrofóbica."
+                  "name": "Lavado Exterior",
+                  "description": "Lavado manual con espuma activa pH neutro, llantas, pasaruedas, secado técnico sin rayas y cera hidrofóbica (60 min)."
                 },
                 "price": "20000",
                 "priceCurrency": "ARS"
@@ -153,29 +186,39 @@
                 "itemOffered": {
                   "@type": "Service",
                   "name": "Detallado Interior",
-                  "description": "Aspirado profundo, pincelado de ranuras y consola, protector UV sin grasitud."
+                  "description": "Aspirado profundo, consola, rejillas, protector UV sin silicona grasosa y vidrios (60 min)."
                 },
-                "price": "20000",
+                "price": "25000",
                 "priceCurrency": "ARS"
               },
               {
                 "@type": "Offer",
                 "itemOffered": {
                   "@type": "Service",
-                  "name": "Limpieza de Tapizados de Tela",
-                  "description": "Inyección y extracción profunda de manchas, suciedad y desinfección total de butacas."
+                  "name": "Tapizados de Tela",
+                  "description": "Inyección y extracción profunda de manchas, ácaros y olores en butacas de tela (180 min)."
                 },
-                "price": "40000",
+                "price": "60000",
                 "priceCurrency": "ARS"
               },
               {
                 "@type": "Offer",
                 "itemOffered": {
                   "@type": "Service",
-                  "name": "Nutrición de Cuero",
-                  "description": "Limpieza suave y cremas humectantes orgánicas contra grietas y resequedad."
+                  "name": "Tapizados de Cuero",
+                  "description": "Limpieza suave y nutrición humectante mate contra grietas y resequedad (45 min)."
                 },
                 "price": "30000",
+                "priceCurrency": "ARS"
+              },
+              {
+                "@type": "Offer",
+                "itemOffered": {
+                  "@type": "Service",
+                  "name": "Abono Mensual a Domicilio",
+                  "description": "2 visitas mensuales a domicilio en Cipolletti: 1 Lavado Full + 1 Mantenimiento Exterior quincenal con viáticos bonificados."
+                },
+                "price": "60000",
                 "priceCurrency": "ARS"
               }
             ]
@@ -205,34 +248,34 @@
           "mainEntity": [
             {
               "@type": "Question",
-              "name": "¿Dónde queda LyS Lavados en Cipolletti?",
+              "name": "¿Cómo funciona el lavado y detailing a domicilio en Cipolletti?",
               "acceptedAnswer": {
                 "@type": "Answer",
-                "text": "Estamos ubicados en Venezuela 1659, Cipolletti, Río Negro. Atendemos con turno previo en nuestro taller particular equipado con tecnología y productos de detailing profesional."
+                "text": "Vamos a tu casa o trabajo en Cipolletti con nuestras propias máquinas, hidrolavadora y productos profesionales. Solo necesitás una canilla de agua y un enchufe cerca del vehículo."
               }
             },
             {
               "@type": "Question",
-              "name": "¿Hacen lavados a domicilio?",
+              "name": "¿También puedo llevar el vehículo a su domicilio?",
               "acceptedAnswer": {
                 "@type": "Answer",
-                "text": "No realizamos lavados a domicilio. Todos los tratamientos se realizan en nuestro taller en Venezuela 1659 para garantizar condiciones de sombra permanente, agua purificada, iluminación técnica y maquinaria de precisión."
+                "text": "Sí. Atendemos con turno previo en nuestro domicilio en Venezuela 1659, Cipolletti, sin viático de traslado."
               }
             },
             {
               "@type": "Question",
-              "name": "¿Cómo agendar un turno rápido?",
+              "name": "¿Qué incluye el Lavado Full y cuánto dura?",
               "acceptedAnswer": {
                 "@type": "Answer",
-                "text": "Podés agendar tu turno en menos de 30 segundos ingresando directamente a https://lyslavados.com/turnoexpress, seleccionando tu vehículo, servicio y el horario disponible que prefieras."
+                "text": "El Lavado Full combina Lavado Exterior (Snow Foam pH neutro, llantas, pasaruedas, secado sin rayas y cera hidrofóbica) y Detallado Interior (aspirado profundo, consola, rejillas, protección UV y vidrios). Dura aproximadamente 2 horas."
               }
             },
             {
               "@type": "Question",
-              "name": "¿Qué formas de pago aceptan?",
+              "name": "¿Qué medios de pago aceptan?",
               "acceptedAnswer": {
                 "@type": "Answer",
-                "text": "Aceptamos efectivo, transferencia bancaria y Mercado Pago. El pago se efectúa al momento de retirar el vehículo luego de revisar la terminación."
+                "text": "Aceptamos efectivo, transferencia bancaria y Mercado Pago al finalizar el servicio."
               }
             }
           ]
@@ -240,17 +283,9 @@
       ]
     }
     </script>
-    
-    <!-- Twitter Meta Tags -->
-    <meta name="twitter:card" content="summary_large_image" />
-    <meta name="twitter:title" content="Lavadero de Autos en Cipolletti • LyS Lavados" />
-    <meta name="twitter:description" content="Estética vehicular y detailing artesanal en Cipolletti. Agendá tu turno online en 30 segundos." />
-    <meta name="twitter:image" content="https://ais-pre-xhi2yqr5a2veqlnfganuuf-12804574784.us-east1.run.app/logo.png" />
   </head>
   <body>
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>
-
-

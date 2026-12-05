@@ -70,3 +70,41 @@ export interface ArcaFacturaRecord {
   movementId?: string;
 }
 
+export type MaintenanceClientType = 'particular' | 'empresa';
+export type MaintenanceVehicleCategory = 'auto' | 'suv' | 'pickup' | 'flota';
+export type MaintenanceVisitType = 'full' | 'exterior' | 'personalizado';
+
+export interface MaintenanceVisit {
+  id: string;
+  date: string; // YYYY-MM-DD
+  visitType: MaintenanceVisitType;
+  serviceLabel: string;
+  plate?: string;
+  amount?: number;
+  notes?: string;
+  addedToCaja?: boolean;
+}
+
+export interface MaintenanceClient {
+  id: string;
+  clientType: MaintenanceClientType;
+  name: string;
+  phone: string;
+  address: string;
+  vehicleType: MaintenanceVehicleCategory;
+  vehicleModel: string;
+  plate?: string;
+  frequencyDays: number; // e.g. 7, 15, 30
+  planLabel: string;
+  monthlyPrice: number;
+  preferredDayTime?: string;
+  nextVisitDate: string; // YYYY-MM-DD
+  nextVisitType: MaintenanceVisitType;
+  paymentStatus: 'al_dia' | 'pendiente';
+  lastPaidMonth?: string; // YYYY-MM
+  active: boolean;
+  notes?: string;
+  visits: MaintenanceVisit[];
+  createdAt: string;
+  updatedAt?: string;
+}

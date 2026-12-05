@@ -1,0 +1,2802 @@
+[
+  {
+    "telefono": "0",
+    "hora": "09:00",
+    "nombre": "TURNO BLOQUEADO",
+    "tipo": "MANUAL",
+    "direccion": "ADMIN",
+    "id": "04207183-7ab0-49b7-86dc-c16dbf00a4d2",
+    "fecha": "2026-05-23",
+    "estado": "pendiente",
+    "servicio": "MANUAL",
+    "blockedSlots": [
+      "09:30"
+    ]
+  },
+  {
+    "id": "0c55c5e9-5c8e-47a5-8128-6b79a8cf17e9",
+    "nombre": "TURNO BLOQUEADO",
+    "telefono": "0",
+    "tipo": "MANUAL",
+    "estado": "pendiente",
+    "hora": "15:00",
+    "direccion": "ADMIN",
+    "fecha": "2026-05-23",
+    "servicio": "MANUAL",
+    "blockedSlots": [
+      "15:00"
+    ]
+  },
+  {
+    "servicio": "MANUAL",
+    "hora": "09:00",
+    "nombre": "TURNO BLOQUEADO",
+    "direccion": "ADMIN",
+    "id": "11f69b46-56ba-443a-b798-01e9b4aded78",
+    "estado": "pendiente",
+    "telefono": "0",
+    "fecha": "2026-05-21",
+    "tipo": "MANUAL",
+    "blockedSlots": [
+      "09:30"
+    ]
+  },
+  {
+    "nombre": "TURNO BLOQUEADO",
+    "servicio": "MANUAL",
+    "estado": "pendiente",
+    "hora": "09:00",
+    "direccion": "ADMIN",
+    "tipo": "MANUAL",
+    "fecha": "2026-05-14",
+    "id": "16bf35dc-ef1a-4e72-858d-deb92fbb3b8d",
+    "telefono": "0",
+    "blockedSlots": [
+      "09:30"
+    ]
+  },
+  {
+    "direccion": "Venezuela 1659 (Domicilio)",
+    "servicio": "Interior – $20000",
+    "fecha": "2026-05-30",
+    "estado": "pendiente",
+    "tipo": "Auto",
+    "nombre": "Belen Concetti",
+    "id": "18cc502e-0cb5-47aa-a074-48a9b8e04f7a",
+    "hora": "15:00",
+    "telefono": "2994013919",
+    "blockedSlots": [
+      "15:00"
+    ]
+  },
+  {
+    "tipo": "MANUAL",
+    "direccion": "Cipolletti",
+    "servicio": "BLOQUEADO (MANUAL)",
+    "id": "1cf817b3-2c03-4ab0-ae62-0e7436092add",
+    "fecha": "2026-05-13",
+    "telefono": "0",
+    "nombre": "BLOQUEADO ADMIN",
+    "hora": "11:00",
+    "estado": "pendiente",
+    "blockedSlots": [
+      "11:30"
+    ]
+  },
+  {
+    "telefono": "0",
+    "nombre": "TURNO BLOQUEADO",
+    "hora": "11:00",
+    "id": "214de82a-2baa-4d3e-a1b3-f40781e8972f",
+    "estado": "pendiente",
+    "direccion": "ADMIN",
+    "tipo": "MANUAL",
+    "servicio": "MANUAL",
+    "fecha": "2026-06-01",
+    "blockedSlots": [
+      "11:30"
+    ]
+  },
+  {
+    "telefono": "0",
+    "nombre": "TURNO BLOQUEADO",
+    "estado": "pendiente",
+    "tipo": "MANUAL",
+    "fecha": "2026-05-30",
+    "direccion": "ADMIN",
+    "hora": "09:00",
+    "id": "3213b2e7-9cba-4466-819d-923f4b64c604",
+    "servicio": "MANUAL",
+    "blockedSlots": [
+      "09:30"
+    ]
+  },
+  {
+    "telefono": "0",
+    "fecha": "2026-05-23",
+    "id": "36dc0e5d-89a4-41ab-bbcf-4f8ab664d54b",
+    "direccion": "ADMIN",
+    "tipo": "MANUAL",
+    "hora": "17:00",
+    "estado": "pendiente",
+    "nombre": "TURNO BLOQUEADO",
+    "servicio": "MANUAL",
+    "blockedSlots": [
+      "17:00"
+    ]
+  },
+  {
+    "direccion": "ADMIN",
+    "tipo": "MANUAL",
+    "fecha": "2026-05-23",
+    "id": "3880e279-ccb1-4bc4-a50a-4312e0e381c7",
+    "telefono": "0",
+    "servicio": "MANUAL",
+    "estado": "pendiente",
+    "hora": "11:00",
+    "nombre": "TURNO BLOQUEADO",
+    "blockedSlots": [
+      "11:30"
+    ]
+  },
+  {
+    "direccion": "ADMIN",
+    "servicio": "MANUAL",
+    "fecha": "2026-05-16",
+    "hora": "17:00",
+    "telefono": "0",
+    "estado": "pendiente",
+    "tipo": "MANUAL",
+    "id": "452e9634-9602-4e0f-a905-6ea784e36706",
+    "nombre": "TURNO BLOQUEADO",
+    "blockedSlots": [
+      "17:00"
+    ]
+  },
+  {
+    "servicio": "MANUAL",
+    "nombre": "TURNO BLOQUEADO",
+    "direccion": "ADMIN",
+    "estado": "pendiente",
+    "hora": "09:00",
+    "tipo": "MANUAL",
+    "id": "47edeb16-b104-4be3-98d4-dc80ef4726a3",
+    "fecha": "2026-05-18",
+    "telefono": "0",
+    "blockedSlots": [
+      "09:00"
+    ]
+  },
+  {
+    "hora": "09:00",
+    "telefono": "asd",
+    "id": "49e4326c-4eb3-40d4-9440-b5cedde21a15",
+    "nombre": "asd",
+    "direccion": "Venezuela 1659 (Domicilio)",
+    "estado": "pendiente",
+    "tipo": "Auto",
+    "servicio": "Exterior – $15000",
+    "fecha": "2026-05-12",
+    "blockedSlots": [
+      "09:30"
+    ]
+  },
+  {
+    "telefono": "2996555043",
+    "hora": "09:00",
+    "id": "60d53629-a4c1-4c50-9fa1-db2a4acff3ae",
+    "direccion": "Venezuela 1659 (Domicilio)",
+    "nombre": "yo",
+    "tipo": "Auto",
+    "fecha": "2026-05-16",
+    "estado": "pendiente",
+    "servicio": "Full – $35000",
+    "blockedSlots": [
+      "09:30"
+    ]
+  },
+  {
+    "estado": "pendiente",
+    "hora": "11:00",
+    "telefono": "0",
+    "nombre": "TURNO BLOQUEADO",
+    "fecha": "2026-05-21",
+    "id": "652c644c-137b-42a3-88a6-67a27234b272",
+    "tipo": "MANUAL",
+    "servicio": "MANUAL",
+    "direccion": "ADMIN",
+    "blockedSlots": [
+      "11:30"
+    ]
+  },
+  {
+    "estado": "pendiente",
+    "fecha": "2026-05-15",
+    "direccion": "ADMIN",
+    "tipo": "MANUAL",
+    "nombre": "TURNO BLOQUEADO",
+    "telefono": "0",
+    "servicio": "MANUAL",
+    "id": "694d415c-c884-46e8-a08e-eaff2e77daad",
+    "hora": "09:00",
+    "blockedSlots": [
+      "09:30"
+    ]
+  },
+  {
+    "servicio": "MANUAL",
+    "direccion": "ADMIN",
+    "tipo": "MANUAL",
+    "hora": "09:00",
+    "nombre": "TURNO BLOQUEADO",
+    "fecha": "2026-05-29",
+    "estado": "pendiente",
+    "telefono": "0",
+    "id": "6f26f192-9f4c-4d75-918f-8128e7697707",
+    "blockedSlots": [
+      "09:30"
+    ]
+  },
+  {
+    "nombre": "Ruth Guayquil",
+    "servicio": "Full – $35000",
+    "direccion": "Venezuela 1659 (Domicilio)",
+    "estado": "pendiente",
+    "hora": "15:00",
+    "tipo": "Auto",
+    "id": "7eaa355f-abf7-4212-93b5-bb971eec951e",
+    "fecha": "2026-06-06",
+    "telefono": "2995350031",
+    "blockedSlots": [
+      "15:00"
+    ]
+  },
+  {
+    "hora": "11:00",
+    "telefono": "0",
+    "nombre": "TURNO BLOQUEADO",
+    "servicio": "MANUAL",
+    "estado": "pendiente",
+    "direccion": "ADMIN",
+    "id": "8be46e38-0bbc-4541-addc-a6fa11f18246",
+    "fecha": "2026-05-30",
+    "tipo": "MANUAL",
+    "blockedSlots": [
+      "11:30"
+    ]
+  },
+  {
+    "id": "97129992-b404-4ede-b117-1a0bc1965640",
+    "direccion": "ADMIN",
+    "servicio": "MANUAL",
+    "hora": "11:00",
+    "tipo": "MANUAL",
+    "nombre": "TURNO BLOQUEADO",
+    "telefono": "0",
+    "fecha": "2026-05-14",
+    "estado": "pendiente",
+    "blockedSlots": [
+      "11:30"
+    ]
+  },
+  {
+    "servicio": "Full – $35000",
+    "hora": "11:00",
+    "id": "bb56bd68-3d00-4ffe-a8af-45ec96dff608",
+    "fecha": "2026-05-12",
+    "estado": "pendiente",
+    "direccion": "Venezuela 1659 (Domicilio)",
+    "tipo": "Auto",
+    "telefono": "asdasdsa",
+    "nombre": "asdsad",
+    "blockedSlots": [
+      "11:30"
+    ]
+  },
+  {
+    "tipo": "BLOQUEO",
+    "fecha": "2026-06-04",
+    "direccion": "ADMIN",
+    "servicio": "MANUAL",
+    "id": "block_1780347728189_generic",
+    "telefono": "00000000",
+    "estado": "confirmado",
+    "hora": "09:00",
+    "nombre": "TURNO BLOQUEADO",
+    "blockedSlots": [
+      "09:30"
+    ]
+  },
+  {
+    "estado": "confirmado",
+    "hora": "11:00",
+    "id": "block_1780347739300_generic",
+    "nombre": "TURNO BLOQUEADO",
+    "telefono": "00000000",
+    "fecha": "2026-06-04",
+    "servicio": "MANUAL",
+    "direccion": "ADMIN",
+    "tipo": "BLOQUEO",
+    "blockedSlots": [
+      "11:30"
+    ]
+  },
+  {
+    "direccion": "ADMIN",
+    "tipo": "BLOQUEO",
+    "id": "block_1780347760498_generic",
+    "fecha": "2026-06-05",
+    "telefono": "00000000",
+    "servicio": "MANUAL",
+    "estado": "confirmado",
+    "hora": "09:00",
+    "nombre": "TURNO BLOQUEADO",
+    "blockedSlots": [
+      "09:30"
+    ]
+  },
+  {
+    "telefono": "00000000",
+    "direccion": "ADMIN",
+    "nombre": "TURNO BLOQUEADO",
+    "tipo": "BLOQUEO",
+    "estado": "confirmado",
+    "fecha": "2026-06-05",
+    "servicio": "MANUAL",
+    "id": "block_1780347762000_generic",
+    "hora": "11:00",
+    "blockedSlots": [
+      "11:30"
+    ]
+  },
+  {
+    "tipo": "BLOQUEO",
+    "telefono": "00000000",
+    "id": "block_1780671307644_generic",
+    "fecha": "2026-06-09",
+    "nombre": "TURNO BLOQUEADO",
+    "hora": "09:00",
+    "direccion": "ADMIN",
+    "servicio": "MANUAL",
+    "estado": "confirmado",
+    "blockedSlots": [
+      "09:30"
+    ]
+  },
+  {
+    "servicio": "MANUAL",
+    "hora": "11:00",
+    "id": "block_1780671312228_generic",
+    "fecha": "2026-06-09",
+    "estado": "confirmado",
+    "direccion": "ADMIN",
+    "telefono": "00000000",
+    "nombre": "TURNO BLOQUEADO",
+    "tipo": "BLOQUEO",
+    "blockedSlots": [
+      "11:30"
+    ]
+  },
+  {
+    "hora": "09:00",
+    "telefono": "00000000",
+    "direccion": "ADMIN",
+    "fecha": "2026-06-13",
+    "servicio": "MANUAL",
+    "estado": "confirmado",
+    "id": "block_1781112281328_generic",
+    "nombre": "TURNO BLOQUEADO",
+    "tipo": "BLOQUEO",
+    "blockedSlots": [
+      "09:30"
+    ]
+  },
+  {
+    "fecha": "2026-06-13",
+    "servicio": "MANUAL",
+    "estado": "confirmado",
+    "nombre": "TURNO BLOQUEADO",
+    "tipo": "BLOQUEO",
+    "direccion": "ADMIN",
+    "hora": "11:00",
+    "id": "block_1781112285013_generic",
+    "telefono": "00000000",
+    "blockedSlots": [
+      "11:30"
+    ]
+  },
+  {
+    "nombre": "TURNO BLOQUEADO",
+    "servicio": "MANUAL",
+    "direccion": "ADMIN",
+    "estado": "confirmado",
+    "hora": "15:00",
+    "tipo": "BLOQUEO",
+    "id": "block_1781112285575_generic",
+    "fecha": "2026-06-13",
+    "telefono": "00000000",
+    "blockedSlots": [
+      "15:00"
+    ]
+  },
+  {
+    "tipo": "BLOQUEO",
+    "fecha": "2026-06-20",
+    "estado": "confirmado",
+    "id": "block_1781810619843_generic",
+    "direccion": "ADMIN",
+    "telefono": "00000000",
+    "nombre": "TURNO BLOQUEADO",
+    "servicio": "MANUAL",
+    "hora": "09:00",
+    "blockedSlots": [
+      "09:30"
+    ]
+  },
+  {
+    "tipo": "BLOQUEO",
+    "fecha": "2026-06-20",
+    "estado": "confirmado",
+    "id": "block_1781810620392_generic",
+    "servicio": "MANUAL",
+    "nombre": "TURNO BLOQUEADO",
+    "direccion": "ADMIN",
+    "telefono": "00000000",
+    "hora": "11:00",
+    "blockedSlots": [
+      "11:30"
+    ]
+  },
+  {
+    "nombre": "TURNO BLOQUEADO",
+    "telefono": "00000000",
+    "tipo": "BLOQUEO",
+    "estado": "confirmado",
+    "id": "block_1781810620958_generic",
+    "hora": "15:00",
+    "servicio": "MANUAL",
+    "fecha": "2026-06-20",
+    "direccion": "ADMIN",
+    "blockedSlots": [
+      "15:00"
+    ]
+  },
+  {
+    "tipo": "BLOQUEO",
+    "direccion": "ADMIN",
+    "servicio": "MANUAL",
+    "fecha": "2026-06-20",
+    "telefono": "00000000",
+    "id": "block_1781810621738_generic",
+    "nombre": "TURNO BLOQUEADO",
+    "estado": "confirmado",
+    "hora": "17:00",
+    "blockedSlots": [
+      "17:00"
+    ]
+  },
+  {
+    "id": "block_1782256937192_generic",
+    "estado": "confirmado",
+    "fecha": "2026-06-25",
+    "tipo": "BLOQUEO",
+    "telefono": "00000000",
+    "nombre": "TURNO BLOQUEADO",
+    "hora": "09:00",
+    "servicio": "MANUAL",
+    "direccion": "ADMIN",
+    "blockedSlots": [
+      "09:30"
+    ]
+  },
+  {
+    "telefono": "00000000",
+    "fecha": "2026-06-25",
+    "direccion": "ADMIN",
+    "tipo": "BLOQUEO",
+    "hora": "11:00",
+    "estado": "confirmado",
+    "servicio": "MANUAL",
+    "nombre": "TURNO BLOQUEADO",
+    "id": "block_1782256937730_generic",
+    "blockedSlots": [
+      "11:30"
+    ]
+  },
+  {
+    "id": "block_1782263789472_generic",
+    "estado": "confirmado",
+    "direccion": "ADMIN",
+    "hora": "09:00",
+    "nombre": "TURNO BLOQUEADO",
+    "fecha": "2026-06-26",
+    "servicio": "MANUAL",
+    "tipo": "BLOQUEO",
+    "telefono": "00000000",
+    "blockedSlots": [
+      "09:30"
+    ]
+  },
+  {
+    "id": "block_1782263789915_generic",
+    "tipo": "BLOQUEO",
+    "direccion": "ADMIN",
+    "servicio": "MANUAL",
+    "fecha": "2026-06-26",
+    "nombre": "TURNO BLOQUEADO",
+    "hora": "11:00",
+    "telefono": "00000000",
+    "estado": "confirmado",
+    "blockedSlots": [
+      "11:30"
+    ]
+  },
+  {
+    "tipo": "BLOQUEO",
+    "direccion": "ADMIN",
+    "servicio": "MANUAL",
+    "fecha": "2026-06-24",
+    "telefono": "00000000",
+    "id": "block_1782263801521_generic",
+    "nombre": "TURNO BLOQUEADO",
+    "hora": "11:00",
+    "estado": "confirmado",
+    "blockedSlots": [
+      "11:30"
+    ]
+  },
+  {
+    "hora": "09:00",
+    "direccion": "ADMIN",
+    "servicio": "MANUAL",
+    "nombre": "TURNO BLOQUEADO",
+    "telefono": "00000000",
+    "tipo": "BLOQUEO",
+    "fecha": "2026-06-27",
+    "id": "block_1782301893766_generic",
+    "estado": "confirmado",
+    "blockedSlots": [
+      "09:30"
+    ]
+  },
+  {
+    "fecha": "2026-06-27",
+    "estado": "confirmado",
+    "servicio": "MANUAL",
+    "nombre": "TURNO BLOQUEADO",
+    "tipo": "BLOQUEO",
+    "direccion": "ADMIN",
+    "hora": "11:00",
+    "id": "block_1782301894204_generic",
+    "telefono": "00000000",
+    "blockedSlots": [
+      "11:30"
+    ]
+  },
+  {
+    "fecha": "2026-06-27",
+    "telefono": "00000000",
+    "tipo": "BLOQUEO",
+    "direccion": "ADMIN",
+    "estado": "confirmado",
+    "nombre": "TURNO BLOQUEADO",
+    "id": "block_1782301894640_generic",
+    "servicio": "MANUAL",
+    "hora": "15:00",
+    "blockedSlots": [
+      "15:00"
+    ]
+  },
+  {
+    "telefono": "00000000",
+    "tipo": "BLOQUEO",
+    "direccion": "ADMIN",
+    "id": "block_1782301895076_generic",
+    "nombre": "TURNO BLOQUEADO",
+    "fecha": "2026-06-27",
+    "hora": "17:00",
+    "servicio": "MANUAL",
+    "estado": "confirmado",
+    "blockedSlots": [
+      "17:00"
+    ]
+  },
+  {
+    "nombre": "TURNO BLOQUEADO",
+    "estado": "confirmado",
+    "tipo": "BLOQUEO",
+    "servicio": "MANUAL",
+    "id": "block_1782699428671_generic",
+    "fecha": "2026-07-04",
+    "direccion": "ADMIN",
+    "hora": "09:00",
+    "telefono": "00000000",
+    "blockedSlots": [
+      "09:30"
+    ]
+  },
+  {
+    "hora": "11:00",
+    "servicio": "MANUAL",
+    "fecha": "2026-07-04",
+    "estado": "confirmado",
+    "telefono": "00000000",
+    "direccion": "ADMIN",
+    "id": "block_1782699429215_generic",
+    "nombre": "TURNO BLOQUEADO",
+    "tipo": "BLOQUEO",
+    "blockedSlots": [
+      "11:30"
+    ]
+  },
+  {
+    "id": "block_1782699429697_generic",
+    "telefono": "00000000",
+    "nombre": "TURNO BLOQUEADO",
+    "tipo": "BLOQUEO",
+    "estado": "confirmado",
+    "hora": "15:00",
+    "direccion": "ADMIN",
+    "fecha": "2026-07-04",
+    "servicio": "MANUAL",
+    "blockedSlots": [
+      "15:00"
+    ]
+  },
+  {
+    "telefono": "00000000",
+    "hora": "17:00",
+    "nombre": "TURNO BLOQUEADO",
+    "tipo": "BLOQUEO",
+    "fecha": "2026-07-04",
+    "estado": "confirmado",
+    "servicio": "MANUAL",
+    "id": "block_1782699430140_generic",
+    "direccion": "ADMIN",
+    "blockedSlots": [
+      "17:00"
+    ]
+  },
+  {
+    "telefono": "00000000",
+    "hora": "09:00",
+    "servicio": "MANUAL",
+    "direccion": "ADMIN",
+    "nombre": "TURNO BLOQUEADO",
+    "tipo": "BLOQUEO",
+    "fecha": "2026-07-01",
+    "estado": "confirmado",
+    "id": "block_1782764660550_generic",
+    "blockedSlots": [
+      "09:30"
+    ]
+  },
+  {
+    "estado": "confirmado",
+    "id": "block_1782764662986_generic",
+    "direccion": "ADMIN",
+    "fecha": "2026-07-01",
+    "hora": "11:00",
+    "nombre": "TURNO BLOQUEADO",
+    "telefono": "00000000",
+    "tipo": "BLOQUEO",
+    "servicio": "MANUAL",
+    "blockedSlots": [
+      "11:30"
+    ]
+  },
+  {
+    "fecha": "2026-07-02",
+    "servicio": "MANUAL",
+    "tipo": "BLOQUEO",
+    "direccion": "ADMIN",
+    "estado": "confirmado",
+    "telefono": "00000000",
+    "id": "block_1782764666367_generic",
+    "hora": "09:00",
+    "nombre": "TURNO BLOQUEADO",
+    "blockedSlots": [
+      "09:30"
+    ]
+  },
+  {
+    "telefono": "00000000",
+    "hora": "09:00",
+    "nombre": "TURNO BLOQUEADO",
+    "tipo": "BLOQUEO",
+    "fecha": "2026-07-03",
+    "servicio": "MANUAL",
+    "estado": "confirmado",
+    "id": "block_1783075663172_generic",
+    "direccion": "ADMIN",
+    "blockedSlots": [
+      "09:30"
+    ]
+  },
+  {
+    "fecha": "2026-07-03",
+    "servicio": "MANUAL",
+    "tipo": "BLOQUEO",
+    "direccion": "ADMIN",
+    "estado": "confirmado",
+    "telefono": "00000000",
+    "hora": "11:00",
+    "id": "block_1783075663632_generic",
+    "nombre": "TURNO BLOQUEADO",
+    "blockedSlots": [
+      "11:30"
+    ]
+  },
+  {
+    "fecha": "2026-07-08",
+    "direccion": "ADMIN",
+    "servicio": "MANUAL",
+    "tipo": "BLOQUEO",
+    "telefono": "00000000",
+    "hora": "09:00",
+    "estado": "confirmado",
+    "nombre": "TURNO BLOQUEADO",
+    "id": "block_1783075683246_generic",
+    "blockedSlots": [
+      "09:30"
+    ]
+  },
+  {
+    "telefono": "00000000",
+    "hora": "11:00",
+    "direccion": "ADMIN",
+    "id": "block_1783075684768_generic",
+    "tipo": "BLOQUEO",
+    "nombre": "TURNO BLOQUEADO",
+    "fecha": "2026-07-08",
+    "estado": "confirmado",
+    "servicio": "MANUAL",
+    "blockedSlots": [
+      "11:30"
+    ]
+  },
+  {
+    "direccion": "ADMIN",
+    "id": "block_1783422289189_generic",
+    "nombre": "TURNO BLOQUEADO",
+    "servicio": "MANUAL",
+    "estado": "confirmado",
+    "hora": "11:00",
+    "tipo": "BLOQUEO",
+    "fecha": "2026-07-07",
+    "telefono": "00000000",
+    "blockedSlots": [
+      "11:30"
+    ]
+  },
+  {
+    "fecha": "2026-07-07",
+    "telefono": "00000000",
+    "tipo": "BLOQUEO",
+    "servicio": "MANUAL",
+    "estado": "confirmado",
+    "hora": "11:00",
+    "id": "block_1783422290132_generic",
+    "direccion": "ADMIN",
+    "nombre": "TURNO BLOQUEADO",
+    "blockedSlots": [
+      "11:30"
+    ]
+  },
+  {
+    "tipo": "BLOQUEO",
+    "telefono": "00000000",
+    "id": "block_1783526381783_generic",
+    "direccion": "ADMIN",
+    "fecha": "2026-07-09",
+    "nombre": "TURNO BLOQUEADO",
+    "hora": "09:00",
+    "servicio": "MANUAL",
+    "estado": "confirmado",
+    "blockedSlots": [
+      "09:30"
+    ]
+  },
+  {
+    "hora": "11:00",
+    "nombre": "TURNO BLOQUEADO",
+    "direccion": "ADMIN",
+    "estado": "confirmado",
+    "id": "block_1783526382399_generic",
+    "telefono": "00000000",
+    "servicio": "MANUAL",
+    "tipo": "BLOQUEO",
+    "fecha": "2026-07-09",
+    "blockedSlots": [
+      "11:30"
+    ]
+  },
+  {
+    "nombre": "TURNO BLOQUEADO",
+    "telefono": "00000000",
+    "direccion": "ADMIN",
+    "estado": "confirmado",
+    "tipo": "BLOQUEO",
+    "hora": "09:00",
+    "fecha": "2026-07-11",
+    "id": "block_1783791436519_generic",
+    "servicio": "MANUAL",
+    "blockedSlots": [
+      "09:30"
+    ]
+  },
+  {
+    "servicio": "MANUAL",
+    "hora": "11:00",
+    "nombre": "TURNO BLOQUEADO",
+    "tipo": "BLOQUEO",
+    "fecha": "2026-07-11",
+    "id": "block_1783791437011_generic",
+    "direccion": "ADMIN",
+    "telefono": "00000000",
+    "estado": "confirmado",
+    "blockedSlots": [
+      "11:30"
+    ]
+  },
+  {
+    "telefono": "00000000",
+    "hora": "17:00",
+    "direccion": "ADMIN",
+    "id": "block_1783791440418_generic",
+    "nombre": "TURNO BLOQUEADO",
+    "tipo": "BLOQUEO",
+    "estado": "confirmado",
+    "fecha": "2026-07-11",
+    "servicio": "MANUAL",
+    "blockedSlots": [
+      "17:00"
+    ]
+  },
+  {
+    "estado": "confirmado",
+    "direccion": "ADMIN",
+    "telefono": "00000000",
+    "hora": "17:00",
+    "nombre": "TURNO BLOQUEADO",
+    "fecha": "2026-07-11",
+    "id": "block_1783791440568_generic",
+    "servicio": "MANUAL",
+    "tipo": "BLOQUEO",
+    "blockedSlots": [
+      "17:00"
+    ]
+  },
+  {
+    "direccion": "ADMIN",
+    "telefono": "00000000",
+    "tipo": "BLOQUEO",
+    "hora": "15:00",
+    "nombre": "TURNO BLOQUEADO",
+    "fecha": "2026-07-11",
+    "estado": "confirmado",
+    "servicio": "MANUAL",
+    "id": "block_1783791442514_generic",
+    "blockedSlots": [
+      "15:00"
+    ]
+  },
+  {
+    "hora": "09:00",
+    "telefono": "00000000",
+    "nombre": "TURNO BLOQUEADO",
+    "servicio": "MANUAL",
+    "estado": "confirmado",
+    "id": "block_1783902900354_generic",
+    "direccion": "ADMIN",
+    "fecha": "2026-07-14",
+    "tipo": "BLOQUEO",
+    "blockedSlots": [
+      "09:30"
+    ]
+  },
+  {
+    "fecha": "2026-07-16",
+    "tipo": "BLOQUEO",
+    "direccion": "ADMIN",
+    "estado": "confirmado",
+    "id": "block_1784044233775_generic",
+    "servicio": "MANUAL",
+    "nombre": "TURNO BLOQUEADO",
+    "telefono": "00000000",
+    "hora": "09:00",
+    "blockedSlots": [
+      "09:30"
+    ]
+  },
+  {
+    "direccion": "ADMIN",
+    "fecha": "2026-07-18",
+    "servicio": "MANUAL",
+    "estado": "confirmado",
+    "nombre": "TURNO BLOQUEADO",
+    "tipo": "BLOQUEO",
+    "hora": "09:00",
+    "telefono": "00000000",
+    "id": "block_1784320395783_generic",
+    "blockedSlots": [
+      "09:30"
+    ]
+  },
+  {
+    "nombre": "TURNO BLOQUEADO",
+    "hora": "11:00",
+    "estado": "confirmado",
+    "telefono": "00000000",
+    "servicio": "MANUAL",
+    "direccion": "ADMIN",
+    "fecha": "2026-07-18",
+    "id": "block_1784320396367_generic",
+    "tipo": "BLOQUEO",
+    "blockedSlots": [
+      "11:30"
+    ]
+  },
+  {
+    "servicio": "MANUAL",
+    "tipo": "BLOQUEO",
+    "fecha": "2026-07-24",
+    "nombre": "TURNO BLOQUEADO",
+    "hora": "09:00",
+    "telefono": "00000000",
+    "direccion": "ADMIN",
+    "estado": "confirmado",
+    "id": "block_1784664876188_generic",
+    "blockedSlots": [
+      "09:30"
+    ]
+  },
+  {
+    "nombre": "TURNO BLOQUEADO",
+    "hora": "11:00",
+    "direccion": "ADMIN",
+    "estado": "confirmado",
+    "id": "block_1784664876589_generic",
+    "servicio": "MANUAL",
+    "telefono": "00000000",
+    "tipo": "BLOQUEO",
+    "fecha": "2026-07-24",
+    "blockedSlots": [
+      "11:30"
+    ]
+  },
+  {
+    "nombre": "TURNO BLOQUEADO",
+    "hora": "09:00",
+    "estado": "confirmado",
+    "telefono": "00000000",
+    "servicio": "MANUAL",
+    "direccion": "ADMIN",
+    "fecha": "2026-07-23",
+    "tipo": "BLOQUEO",
+    "id": "block_1784743631330_generic",
+    "blockedSlots": [
+      "09:30"
+    ]
+  },
+  {
+    "direccion": "ADMIN",
+    "servicio": "MANUAL",
+    "id": "block_1784743631735_generic",
+    "hora": "11:00",
+    "tipo": "BLOQUEO",
+    "nombre": "TURNO BLOQUEADO",
+    "fecha": "2026-07-23",
+    "estado": "confirmado",
+    "telefono": "00000000",
+    "blockedSlots": [
+      "11:30"
+    ]
+  },
+  {
+    "direccion": "ADMIN",
+    "id": "block_1784743642795_generic",
+    "fecha": "2026-07-25",
+    "hora": "09:00",
+    "servicio": "MANUAL",
+    "tipo": "BLOQUEO",
+    "estado": "confirmado",
+    "telefono": "00000000",
+    "nombre": "TURNO BLOQUEADO",
+    "blockedSlots": [
+      "09:30"
+    ]
+  },
+  {
+    "direccion": "ADMIN",
+    "servicio": "MANUAL",
+    "hora": "11:00",
+    "id": "block_1784743643417_generic",
+    "fecha": "2026-07-25",
+    "telefono": "00000000",
+    "tipo": "BLOQUEO",
+    "estado": "confirmado",
+    "nombre": "TURNO BLOQUEADO",
+    "blockedSlots": [
+      "11:30"
+    ]
+  },
+  {
+    "tipo": "BLOQUEO",
+    "servicio": "MANUAL",
+    "fecha": "2026-07-25",
+    "telefono": "00000000",
+    "nombre": "TURNO BLOQUEADO",
+    "direccion": "ADMIN",
+    "hora": "15:00",
+    "id": "block_1784824827109_generic",
+    "estado": "confirmado",
+    "blockedSlots": [
+      "15:00"
+    ]
+  },
+  {
+    "hora": "17:00",
+    "nombre": "TURNO BLOQUEADO",
+    "direccion": "ADMIN",
+    "estado": "confirmado",
+    "servicio": "MANUAL",
+    "id": "block_1784824827472_generic",
+    "telefono": "00000000",
+    "tipo": "BLOQUEO",
+    "fecha": "2026-07-25",
+    "blockedSlots": [
+      "17:00"
+    ]
+  },
+  {
+    "fecha": "2026-08-07",
+    "tipo": "BLOQUEO",
+    "estado": "confirmado",
+    "direccion": "ADMIN",
+    "telefono": "00000000",
+    "nombre": "TURNO BLOQUEADO",
+    "servicio": "MANUAL",
+    "id": "block_1786072727611_generic",
+    "hora": "07:00",
+    "blockedSlots": [
+      "07:30"
+    ]
+  },
+  {
+    "direccion": "ADMIN",
+    "id": "block_1786072728225_generic",
+    "hora": "08:00",
+    "fecha": "2026-08-07",
+    "servicio": "MANUAL",
+    "tipo": "BLOQUEO",
+    "estado": "confirmado",
+    "telefono": "00000000",
+    "nombre": "TURNO BLOQUEADO",
+    "blockedSlots": [
+      "08:00"
+    ]
+  },
+  {
+    "tipo": "BLOQUEO",
+    "direccion": "ADMIN",
+    "servicio": "MANUAL",
+    "fecha": "2026-08-07",
+    "telefono": "00000000",
+    "id": "block_1786072733422_generic",
+    "nombre": "TURNO BLOQUEADO",
+    "estado": "confirmado",
+    "hora": "09:00",
+    "blockedSlots": [
+      "09:30"
+    ]
+  },
+  {
+    "fecha": "2026-08-07",
+    "estado": "confirmado",
+    "servicio": "MANUAL",
+    "tipo": "BLOQUEO",
+    "nombre": "TURNO BLOQUEADO",
+    "telefono": "00000000",
+    "direccion": "ADMIN",
+    "hora": "10:00",
+    "id": "block_1786072734228_generic",
+    "blockedSlots": [
+      "10:00"
+    ]
+  },
+  {
+    "nombre": "TURNO BLOQUEADO",
+    "estado": "confirmado",
+    "direccion": "ADMIN",
+    "tipo": "BLOQUEO",
+    "servicio": "MANUAL",
+    "fecha": "2026-08-07",
+    "hora": "11:00",
+    "telefono": "00000000",
+    "id": "block_1786072736405_generic",
+    "blockedSlots": [
+      "11:30"
+    ]
+  },
+  {
+    "tipo": "BLOQUEO",
+    "direccion": "ADMIN",
+    "servicio": "MANUAL",
+    "fecha": "2026-08-08",
+    "telefono": "00000000",
+    "id": "block_1786072745465_generic",
+    "nombre": "TURNO BLOQUEADO",
+    "hora": "08:00",
+    "estado": "confirmado",
+    "blockedSlots": [
+      "08:00"
+    ]
+  },
+  {
+    "estado": "confirmado",
+    "telefono": "00000000",
+    "direccion": "ADMIN",
+    "hora": "09:00",
+    "nombre": "TURNO BLOQUEADO",
+    "fecha": "2026-08-08",
+    "id": "block_1786072745937_generic",
+    "tipo": "BLOQUEO",
+    "servicio": "MANUAL",
+    "blockedSlots": [
+      "09:30"
+    ]
+  },
+  {
+    "fecha": "2026-08-08",
+    "tipo": "BLOQUEO",
+    "estado": "confirmado",
+    "direccion": "ADMIN",
+    "telefono": "00000000",
+    "nombre": "TURNO BLOQUEADO",
+    "servicio": "MANUAL",
+    "id": "block_1786072746612_generic",
+    "hora": "10:00",
+    "blockedSlots": [
+      "10:00"
+    ]
+  },
+  {
+    "telefono": "00000000",
+    "hora": "11:00",
+    "nombre": "TURNO BLOQUEADO",
+    "tipo": "BLOQUEO",
+    "fecha": "2026-08-08",
+    "estado": "confirmado",
+    "servicio": "MANUAL",
+    "id": "block_1786072748011_generic",
+    "direccion": "ADMIN",
+    "blockedSlots": [
+      "11:30"
+    ]
+  },
+  {
+    "estado": "confirmado",
+    "id": "block_1786072749558_generic",
+    "hora": "12:00",
+    "fecha": "2026-08-08",
+    "nombre": "TURNO BLOQUEADO",
+    "servicio": "MANUAL",
+    "tipo": "BLOQUEO",
+    "telefono": "00000000",
+    "direccion": "ADMIN",
+    "blockedSlots": [
+      "12:00"
+    ]
+  },
+  {
+    "telefono": "00000000",
+    "hora": "13:00",
+    "nombre": "TURNO BLOQUEADO",
+    "tipo": "BLOQUEO",
+    "fecha": "2026-08-08",
+    "servicio": "MANUAL",
+    "estado": "confirmado",
+    "id": "block_1786072751002_generic",
+    "direccion": "ADMIN",
+    "blockedSlots": [
+      "13:00"
+    ]
+  },
+  {
+    "servicio": "MANUAL",
+    "direccion": "ADMIN",
+    "hora": "14:00",
+    "nombre": "TURNO BLOQUEADO",
+    "estado": "confirmado",
+    "telefono": "00000000",
+    "id": "block_1786072751563_generic",
+    "fecha": "2026-08-08",
+    "tipo": "BLOQUEO",
+    "blockedSlots": [
+      "14:00"
+    ]
+  },
+  {
+    "nombre": "TURNO BLOQUEADO",
+    "id": "block_1786072755242_generic",
+    "hora": "15:00",
+    "servicio": "MANUAL",
+    "estado": "confirmado",
+    "direccion": "ADMIN",
+    "tipo": "BLOQUEO",
+    "fecha": "2026-08-08",
+    "telefono": "00000000",
+    "blockedSlots": [
+      "15:00"
+    ]
+  },
+  {
+    "direccion": "ADMIN",
+    "fecha": "2026-08-08",
+    "servicio": "MANUAL",
+    "estado": "confirmado",
+    "tipo": "BLOQUEO",
+    "nombre": "TURNO BLOQUEADO",
+    "id": "block_1786072755391_generic",
+    "hora": "15:00",
+    "telefono": "00000000",
+    "blockedSlots": [
+      "15:00"
+    ]
+  },
+  {
+    "estado": "confirmado",
+    "fecha": "2026-08-10",
+    "tipo": "BLOQUEO",
+    "id": "block_1786073123646_generic",
+    "direccion": "ADMIN",
+    "servicio": "MANUAL",
+    "nombre": "TURNO BLOQUEADO",
+    "hora": "14:00",
+    "telefono": "00000000",
+    "blockedSlots": [
+      "14:00"
+    ]
+  },
+  {
+    "nombre": "TURNO BLOQUEADO",
+    "hora": "15:00",
+    "estado": "confirmado",
+    "telefono": "00000000",
+    "servicio": "MANUAL",
+    "id": "block_1786073125161_generic",
+    "direccion": "ADMIN",
+    "fecha": "2026-08-10",
+    "tipo": "BLOQUEO",
+    "blockedSlots": [
+      "15:00"
+    ]
+  },
+  {
+    "direccion": "ADMIN",
+    "estado": "confirmado",
+    "id": "block_1786073130693_generic",
+    "servicio": "MANUAL",
+    "fecha": "2026-08-10",
+    "tipo": "BLOQUEO",
+    "nombre": "TURNO BLOQUEADO",
+    "hora": "16:00",
+    "telefono": "00000000",
+    "blockedSlots": [
+      "16:00"
+    ]
+  },
+  {
+    "nombre": "TURNO BLOQUEADO",
+    "telefono": "00000000",
+    "tipo": "BLOQUEO",
+    "direccion": "ADMIN",
+    "estado": "confirmado",
+    "fecha": "2026-08-10",
+    "id": "block_1786073131266_generic",
+    "hora": "17:00",
+    "servicio": "MANUAL",
+    "blockedSlots": [
+      "17:00"
+    ]
+  },
+  {
+    "direccion": "ADMIN",
+    "hora": "14:00",
+    "servicio": "MANUAL",
+    "id": "block_1786146686921_generic",
+    "fecha": "2026-08-07",
+    "telefono": "00000000",
+    "estado": "confirmado",
+    "tipo": "BLOQUEO",
+    "nombre": "TURNO BLOQUEADO",
+    "blockedSlots": [
+      "14:00"
+    ]
+  },
+  {
+    "direccion": "ADMIN",
+    "servicio": "MANUAL",
+    "hora": "15:00",
+    "id": "block_1786146687466_generic",
+    "tipo": "BLOQUEO",
+    "nombre": "TURNO BLOQUEADO",
+    "telefono": "00000000",
+    "fecha": "2026-08-07",
+    "estado": "confirmado",
+    "blockedSlots": [
+      "15:00"
+    ]
+  },
+  {
+    "direccion": "ADMIN",
+    "estado": "confirmado",
+    "hora": "16:00",
+    "nombre": "TURNO BLOQUEADO",
+    "servicio": "MANUAL",
+    "fecha": "2026-08-07",
+    "id": "block_1786146687867_generic",
+    "telefono": "00000000",
+    "tipo": "BLOQUEO",
+    "blockedSlots": [
+      "16:00"
+    ]
+  },
+  {
+    "direccion": "ADMIN",
+    "tipo": "BLOQUEO",
+    "telefono": "00000000",
+    "fecha": "2026-08-07",
+    "servicio": "MANUAL",
+    "nombre": "TURNO BLOQUEADO",
+    "id": "block_1786146688043_generic",
+    "hora": "16:00",
+    "estado": "confirmado",
+    "blockedSlots": [
+      "16:00"
+    ]
+  },
+  {
+    "hora": "17:00",
+    "direccion": "ADMIN",
+    "id": "block_1786146688418_generic",
+    "servicio": "MANUAL",
+    "nombre": "TURNO BLOQUEADO",
+    "telefono": "00000000",
+    "estado": "confirmado",
+    "tipo": "BLOQUEO",
+    "fecha": "2026-08-07",
+    "blockedSlots": [
+      "17:00"
+    ]
+  },
+  {
+    "id": "block_1786146689274_generic",
+    "tipo": "BLOQUEO",
+    "telefono": "00000000",
+    "hora": "12:00",
+    "nombre": "TURNO BLOQUEADO",
+    "fecha": "2026-08-07",
+    "servicio": "MANUAL",
+    "estado": "confirmado",
+    "direccion": "ADMIN",
+    "blockedSlots": [
+      "12:00"
+    ]
+  },
+  {
+    "tipo": "BLOQUEO",
+    "id": "block_1786146705082_generic",
+    "telefono": "00000000",
+    "hora": "15:00",
+    "direccion": "ADMIN",
+    "nombre": "TURNO BLOQUEADO",
+    "fecha": "2026-08-11",
+    "servicio": "MANUAL",
+    "estado": "confirmado",
+    "blockedSlots": [
+      "15:00"
+    ]
+  },
+  {
+    "id": "block_1786146706129_generic",
+    "servicio": "MANUAL",
+    "hora": "17:00",
+    "tipo": "BLOQUEO",
+    "nombre": "TURNO BLOQUEADO",
+    "telefono": "00000000",
+    "direccion": "ADMIN",
+    "estado": "confirmado",
+    "fecha": "2026-08-11",
+    "blockedSlots": [
+      "17:00"
+    ]
+  },
+  {
+    "estado": "confirmado",
+    "hora": "17:00",
+    "nombre": "TURNO BLOQUEADO",
+    "fecha": "2026-08-11",
+    "telefono": "00000000",
+    "direccion": "ADMIN",
+    "servicio": "MANUAL",
+    "id": "block_1786146706279_generic",
+    "tipo": "BLOQUEO",
+    "blockedSlots": [
+      "17:00"
+    ]
+  },
+  {
+    "nombre": "TURNO BLOQUEADO",
+    "tipo": "BLOQUEO",
+    "estado": "confirmado",
+    "servicio": "MANUAL",
+    "id": "block_1786146708127_generic",
+    "fecha": "2026-08-11",
+    "hora": "16:00",
+    "telefono": "00000000",
+    "direccion": "ADMIN",
+    "blockedSlots": [
+      "16:00"
+    ]
+  },
+  {
+    "servicio": "MANUAL",
+    "id": "block_1786225604881_generic",
+    "direccion": "ADMIN",
+    "hora": "09:00",
+    "fecha": "2026-08-10",
+    "tipo": "BLOQUEO",
+    "estado": "confirmado",
+    "telefono": "00000000",
+    "nombre": "TURNO BLOQUEADO",
+    "blockedSlots": [
+      "09:00"
+    ]
+  },
+  {
+    "id": "block_1786225605796_generic",
+    "tipo": "BLOQUEO",
+    "telefono": "00000000",
+    "hora": "10:00",
+    "nombre": "TURNO BLOQUEADO",
+    "servicio": "MANUAL",
+    "fecha": "2026-08-10",
+    "estado": "confirmado",
+    "direccion": "ADMIN",
+    "blockedSlots": [
+      "10:00"
+    ]
+  },
+  {
+    "estado": "confirmado",
+    "id": "block_1786225606437_generic",
+    "hora": "11:00",
+    "direccion": "ADMIN",
+    "nombre": "TURNO BLOQUEADO",
+    "servicio": "MANUAL",
+    "fecha": "2026-08-10",
+    "telefono": "00000000",
+    "tipo": "BLOQUEO",
+    "blockedSlots": [
+      "11:30"
+    ]
+  },
+  {
+    "servicio": "MANUAL",
+    "tipo": "BLOQUEO",
+    "id": "block_1786225607080_generic",
+    "direccion": "ADMIN",
+    "fecha": "2026-08-10",
+    "estado": "confirmado",
+    "telefono": "00000000",
+    "hora": "12:00",
+    "nombre": "TURNO BLOQUEADO",
+    "blockedSlots": [
+      "12:00"
+    ]
+  },
+  {
+    "id": "block_1786225613650_generic",
+    "hora": "13:00",
+    "servicio": "MANUAL",
+    "tipo": "BLOQUEO",
+    "nombre": "TURNO BLOQUEADO",
+    "telefono": "00000000",
+    "direccion": "ADMIN",
+    "estado": "confirmado",
+    "fecha": "2026-08-10",
+    "blockedSlots": [
+      "13:00"
+    ]
+  },
+  {
+    "hora": "07:00",
+    "servicio": "MANUAL",
+    "fecha": "2026-08-10",
+    "id": "block_1786225618619_generic",
+    "estado": "confirmado",
+    "telefono": "00000000",
+    "nombre": "TURNO BLOQUEADO",
+    "tipo": "BLOQUEO",
+    "direccion": "ADMIN",
+    "blockedSlots": [
+      "07:00"
+    ]
+  },
+  {
+    "id": "block_1786311517901_generic",
+    "hora": "14:00",
+    "servicio": "MANUAL",
+    "tipo": "BLOQUEO",
+    "nombre": "TURNO BLOQUEADO",
+    "telefono": "00000000",
+    "direccion": "ADMIN",
+    "estado": "confirmado",
+    "fecha": "2026-08-12",
+    "blockedSlots": [
+      "14:00"
+    ]
+  },
+  {
+    "nombre": "TURNO BLOQUEADO",
+    "telefono": "00000000",
+    "estado": "confirmado",
+    "hora": "15:00",
+    "direccion": "ADMIN",
+    "tipo": "BLOQUEO",
+    "fecha": "2026-08-12",
+    "id": "block_1786311518396_generic",
+    "servicio": "MANUAL",
+    "blockedSlots": [
+      "15:00"
+    ]
+  },
+  {
+    "fecha": "2026-08-12",
+    "servicio": "MANUAL",
+    "tipo": "BLOQUEO",
+    "estado": "confirmado",
+    "nombre": "TURNO BLOQUEADO",
+    "direccion": "ADMIN",
+    "id": "block_1786311518927_generic",
+    "hora": "16:00",
+    "telefono": "00000000",
+    "blockedSlots": [
+      "16:00"
+    ]
+  },
+  {
+    "hora": "17:00",
+    "servicio": "MANUAL",
+    "fecha": "2026-08-12",
+    "id": "block_1786311520577_generic",
+    "estado": "confirmado",
+    "telefono": "00000000",
+    "nombre": "TURNO BLOQUEADO",
+    "tipo": "BLOQUEO",
+    "direccion": "ADMIN",
+    "blockedSlots": [
+      "17:00"
+    ]
+  },
+  {
+    "id": "block_1786316257574_generic",
+    "fecha": "2026-08-14",
+    "telefono": "00000000",
+    "tipo": "BLOQUEO",
+    "servicio": "MANUAL",
+    "direccion": "ADMIN",
+    "hora": "16:00",
+    "estado": "confirmado",
+    "nombre": "TURNO BLOQUEADO",
+    "blockedSlots": [
+      "16:00"
+    ]
+  },
+  {
+    "telefono": "00000000",
+    "fecha": "2026-08-14",
+    "id": "block_1786316258119_generic",
+    "tipo": "BLOQUEO",
+    "direccion": "ADMIN",
+    "hora": "17:00",
+    "estado": "confirmado",
+    "servicio": "MANUAL",
+    "nombre": "TURNO BLOQUEADO",
+    "blockedSlots": [
+      "17:00"
+    ]
+  },
+  {
+    "fecha": "2026-08-13",
+    "telefono": "00000000",
+    "direccion": "ADMIN",
+    "tipo": "BLOQUEO",
+    "id": "block_1786469370493_generic",
+    "estado": "confirmado",
+    "hora": "09:00",
+    "servicio": "MANUAL",
+    "nombre": "TURNO BLOQUEADO",
+    "blockedSlots": [
+      "09:30"
+    ]
+  },
+  {
+    "fecha": "2026-08-13",
+    "servicio": "MANUAL",
+    "tipo": "BLOQUEO",
+    "direccion": "ADMIN",
+    "estado": "confirmado",
+    "telefono": "00000000",
+    "id": "block_1786469371053_generic",
+    "hora": "10:00",
+    "nombre": "TURNO BLOQUEADO",
+    "blockedSlots": [
+      "10:00"
+    ]
+  },
+  {
+    "direccion": "ADMIN",
+    "fecha": "2026-08-13",
+    "telefono": "00000000",
+    "hora": "11:00",
+    "servicio": "MANUAL",
+    "estado": "confirmado",
+    "tipo": "BLOQUEO",
+    "nombre": "TURNO BLOQUEADO",
+    "id": "block_1786469374534_generic",
+    "blockedSlots": [
+      "11:30"
+    ]
+  },
+  {
+    "id": "block_1786469374645_generic",
+    "tipo": "BLOQUEO",
+    "telefono": "00000000",
+    "direccion": "ADMIN",
+    "servicio": "MANUAL",
+    "hora": "11:00",
+    "nombre": "TURNO BLOQUEADO",
+    "fecha": "2026-08-13",
+    "estado": "confirmado",
+    "blockedSlots": [
+      "11:30"
+    ]
+  },
+  {
+    "direccion": "ADMIN",
+    "tipo": "BLOQUEO",
+    "nombre": "TURNO BLOQUEADO",
+    "estado": "confirmado",
+    "servicio": "MANUAL",
+    "fecha": "2026-08-13",
+    "telefono": "00000000",
+    "id": "block_1786469386541_generic",
+    "hora": "12:00",
+    "blockedSlots": [
+      "12:00"
+    ]
+  },
+  {
+    "tipo": "BLOQUEO",
+    "telefono": "00000000",
+    "fecha": "2026-08-13",
+    "id": "block_1786469395637_generic",
+    "estado": "confirmado",
+    "nombre": "TURNO BLOQUEADO",
+    "direccion": "ADMIN",
+    "hora": "08:00",
+    "servicio": "MANUAL",
+    "blockedSlots": [
+      "08:00"
+    ]
+  },
+  {
+    "servicio": "MANUAL",
+    "hora": "07:00",
+    "direccion": "ADMIN",
+    "nombre": "TURNO BLOQUEADO",
+    "id": "block_1786469397733_generic",
+    "estado": "confirmado",
+    "telefono": "00000000",
+    "fecha": "2026-08-13",
+    "tipo": "BLOQUEO",
+    "blockedSlots": [
+      "07:30"
+    ]
+  },
+  {
+    "telefono": "00000000",
+    "hora": "09:00",
+    "id": "block_1786470203383_generic",
+    "direccion": "ADMIN",
+    "fecha": "2026-08-15",
+    "estado": "confirmado",
+    "nombre": "TURNO BLOQUEADO",
+    "tipo": "BLOQUEO",
+    "servicio": "MANUAL",
+    "blockedSlots": [
+      "09:30"
+    ]
+  },
+  {
+    "id": "block_1786470203772_generic",
+    "direccion": "ADMIN",
+    "estado": "confirmado",
+    "fecha": "2026-08-15",
+    "tipo": "BLOQUEO",
+    "servicio": "MANUAL",
+    "nombre": "TURNO BLOQUEADO",
+    "hora": "10:00",
+    "telefono": "00000000",
+    "blockedSlots": [
+      "10:00"
+    ]
+  },
+  {
+    "fecha": "2026-08-15",
+    "servicio": "MANUAL",
+    "estado": "confirmado",
+    "tipo": "BLOQUEO",
+    "nombre": "TURNO BLOQUEADO",
+    "direccion": "ADMIN",
+    "id": "block_1786470204124_generic",
+    "telefono": "00000000",
+    "hora": "11:00",
+    "blockedSlots": [
+      "11:30"
+    ]
+  },
+  {
+    "fecha": "2026-08-15",
+    "telefono": "00000000",
+    "hora": "12:00",
+    "servicio": "MANUAL",
+    "estado": "confirmado",
+    "tipo": "BLOQUEO",
+    "direccion": "ADMIN",
+    "id": "block_1786470204464_generic",
+    "nombre": "TURNO BLOQUEADO",
+    "blockedSlots": [
+      "12:00"
+    ]
+  },
+  {
+    "nombre": "TURNO BLOQUEADO",
+    "hora": "13:00",
+    "telefono": "00000000",
+    "id": "block_1786470204800_generic",
+    "estado": "confirmado",
+    "direccion": "ADMIN",
+    "tipo": "BLOQUEO",
+    "servicio": "MANUAL",
+    "fecha": "2026-08-15",
+    "blockedSlots": [
+      "13:00"
+    ]
+  },
+  {
+    "fecha": "2026-08-15",
+    "servicio": "MANUAL",
+    "tipo": "BLOQUEO",
+    "direccion": "ADMIN",
+    "estado": "confirmado",
+    "telefono": "00000000",
+    "id": "block_1786470206787_generic",
+    "hora": "16:00",
+    "nombre": "TURNO BLOQUEADO",
+    "blockedSlots": [
+      "16:00"
+    ]
+  },
+  {
+    "tipo": "BLOQUEO",
+    "fecha": "2026-08-15",
+    "id": "block_1786470206925_generic",
+    "estado": "confirmado",
+    "direccion": "ADMIN",
+    "telefono": "00000000",
+    "nombre": "TURNO BLOQUEADO",
+    "servicio": "MANUAL",
+    "hora": "16:00",
+    "blockedSlots": [
+      "16:00"
+    ]
+  },
+  {
+    "servicio": "MANUAL",
+    "hora": "17:00",
+    "fecha": "2026-08-15",
+    "id": "block_1786470207264_generic",
+    "estado": "confirmado",
+    "direccion": "ADMIN",
+    "telefono": "00000000",
+    "nombre": "TURNO BLOQUEADO",
+    "tipo": "BLOQUEO",
+    "blockedSlots": [
+      "17:00"
+    ]
+  },
+  {
+    "direccion": "ADMIN",
+    "servicio": "MANUAL",
+    "tipo": "BLOQUEO",
+    "hora": "17:00",
+    "nombre": "TURNO BLOQUEADO",
+    "fecha": "2026-08-15",
+    "estado": "confirmado",
+    "id": "block_1786470207416_generic",
+    "telefono": "00000000",
+    "blockedSlots": [
+      "17:00"
+    ]
+  },
+  {
+    "servicio": "MANUAL",
+    "fecha": "2026-08-15",
+    "id": "block_1786470208463_generic",
+    "tipo": "BLOQUEO",
+    "hora": "15:00",
+    "direccion": "ADMIN",
+    "estado": "confirmado",
+    "telefono": "00000000",
+    "nombre": "TURNO BLOQUEADO",
+    "blockedSlots": [
+      "15:00"
+    ]
+  },
+  {
+    "telefono": "00000000",
+    "hora": "14:00",
+    "fecha": "2026-08-15",
+    "direccion": "ADMIN",
+    "estado": "confirmado",
+    "id": "block_1786470208788_generic",
+    "servicio": "MANUAL",
+    "nombre": "TURNO BLOQUEADO",
+    "tipo": "BLOQUEO",
+    "blockedSlots": [
+      "14:00"
+    ]
+  },
+  {
+    "estado": "confirmado",
+    "servicio": "MANUAL",
+    "fecha": "2026-08-15",
+    "nombre": "TURNO BLOQUEADO",
+    "direccion": "ADMIN",
+    "hora": "14:00",
+    "id": "block_1786470208921_generic",
+    "tipo": "BLOQUEO",
+    "telefono": "00000000",
+    "blockedSlots": [
+      "14:00"
+    ]
+  },
+  {
+    "id": "block_1786470873030_generic",
+    "estado": "confirmado",
+    "servicio": "MANUAL",
+    "fecha": "2026-08-12",
+    "tipo": "BLOQUEO",
+    "nombre": "TURNO BLOQUEADO",
+    "direccion": "ADMIN",
+    "hora": "07:00",
+    "telefono": "00000000",
+    "blockedSlots": [
+      "07:30"
+    ]
+  },
+  {
+    "hora": "08:00",
+    "id": "block_1786470873542_generic",
+    "telefono": "00000000",
+    "direccion": "ADMIN",
+    "fecha": "2026-08-12",
+    "servicio": "MANUAL",
+    "estado": "confirmado",
+    "nombre": "TURNO BLOQUEADO",
+    "tipo": "BLOQUEO",
+    "blockedSlots": [
+      "08:00"
+    ]
+  },
+  {
+    "id": "block_1786470874462_generic",
+    "estado": "confirmado",
+    "hora": "09:00",
+    "nombre": "TURNO BLOQUEADO",
+    "telefono": "00000000",
+    "fecha": "2026-08-12",
+    "servicio": "MANUAL",
+    "direccion": "ADMIN",
+    "tipo": "BLOQUEO",
+    "blockedSlots": [
+      "09:30"
+    ]
+  },
+  {
+    "tipo": "BLOQUEO",
+    "nombre": "TURNO BLOQUEADO",
+    "telefono": "00000000",
+    "direccion": "ADMIN",
+    "estado": "confirmado",
+    "fecha": "2026-08-12",
+    "id": "block_1786470875294_generic",
+    "servicio": "MANUAL",
+    "hora": "10:00",
+    "blockedSlots": [
+      "10:00"
+    ]
+  },
+  {
+    "direccion": "ADMIN",
+    "nombre": "TURNO BLOQUEADO",
+    "tipo": "BLOQUEO",
+    "id": "block_1786470875823_generic",
+    "estado": "confirmado",
+    "servicio": "MANUAL",
+    "hora": "11:00",
+    "fecha": "2026-08-12",
+    "telefono": "00000000",
+    "blockedSlots": [
+      "11:30"
+    ]
+  },
+  {
+    "servicio": "MANUAL",
+    "direccion": "ADMIN",
+    "tipo": "BLOQUEO",
+    "id": "block_1786470876382_generic",
+    "fecha": "2026-08-12",
+    "nombre": "TURNO BLOQUEADO",
+    "hora": "12:00",
+    "telefono": "00000000",
+    "estado": "confirmado",
+    "blockedSlots": [
+      "12:00"
+    ]
+  },
+  {
+    "tipo": "BLOQUEO",
+    "nombre": "TURNO BLOQUEADO",
+    "telefono": "00000000",
+    "direccion": "ADMIN",
+    "estado": "confirmado",
+    "fecha": "2026-08-12",
+    "id": "block_1786470876958_generic",
+    "servicio": "MANUAL",
+    "hora": "13:00",
+    "blockedSlots": [
+      "13:00"
+    ]
+  },
+  {
+    "hora": "14:00",
+    "telefono": "00000000",
+    "id": "block_1786485672132_generic",
+    "direccion": "ADMIN",
+    "fecha": "2026-08-14",
+    "servicio": "MANUAL",
+    "estado": "confirmado",
+    "nombre": "TURNO BLOQUEADO",
+    "tipo": "BLOQUEO",
+    "blockedSlots": [
+      "14:00"
+    ]
+  },
+  {
+    "servicio": "MANUAL",
+    "hora": "13:00",
+    "nombre": "TURNO BLOQUEADO",
+    "id": "block_1786485672504_generic",
+    "direccion": "ADMIN",
+    "estado": "confirmado",
+    "telefono": "00000000",
+    "fecha": "2026-08-14",
+    "tipo": "BLOQUEO",
+    "blockedSlots": [
+      "13:00"
+    ]
+  },
+  {
+    "direccion": "ADMIN",
+    "nombre": "TURNO BLOQUEADO",
+    "tipo": "BLOQUEO",
+    "id": "block_1786485673361_generic",
+    "estado": "confirmado",
+    "servicio": "MANUAL",
+    "hora": "11:00",
+    "fecha": "2026-08-14",
+    "telefono": "00000000",
+    "blockedSlots": [
+      "11:30"
+    ]
+  },
+  {
+    "fecha": "2026-08-14",
+    "direccion": "ADMIN",
+    "estado": "confirmado",
+    "tipo": "BLOQUEO",
+    "servicio": "MANUAL",
+    "nombre": "TURNO BLOQUEADO",
+    "telefono": "00000000",
+    "id": "block_1786485673761_generic",
+    "hora": "10:00",
+    "blockedSlots": [
+      "10:00"
+    ]
+  },
+  {
+    "estado": "confirmado",
+    "telefono": "00000000",
+    "fecha": "2026-08-14",
+    "nombre": "TURNO BLOQUEADO",
+    "hora": "07:00",
+    "direccion": "ADMIN",
+    "tipo": "BLOQUEO",
+    "id": "block_1786485674556_generic",
+    "servicio": "MANUAL",
+    "blockedSlots": [
+      "07:30"
+    ]
+  },
+  {
+    "telefono": "00000000",
+    "hora": "12:00",
+    "fecha": "2026-08-14",
+    "direccion": "ADMIN",
+    "id": "block_1786485675820_generic",
+    "estado": "confirmado",
+    "servicio": "MANUAL",
+    "nombre": "TURNO BLOQUEADO",
+    "tipo": "BLOQUEO",
+    "blockedSlots": [
+      "12:00"
+    ]
+  },
+  {
+    "fecha": "2026-08-14",
+    "telefono": "00000000",
+    "tipo": "BLOQUEO",
+    "direccion": "ADMIN",
+    "id": "block_1786485676223_generic",
+    "estado": "confirmado",
+    "servicio": "MANUAL",
+    "hora": "09:00",
+    "nombre": "TURNO BLOQUEADO",
+    "blockedSlots": [
+      "09:30"
+    ]
+  },
+  {
+    "estado": "confirmado",
+    "telefono": "00000000",
+    "fecha": "2026-08-17",
+    "nombre": "TURNO BLOQUEADO",
+    "hora": "14:00",
+    "direccion": "ADMIN",
+    "tipo": "BLOQUEO",
+    "id": "block_1786567168747_generic",
+    "servicio": "MANUAL",
+    "blockedSlots": [
+      "14:00"
+    ]
+  },
+  {
+    "telefono": "00000000",
+    "hora": "15:00",
+    "fecha": "2026-08-17",
+    "direccion": "ADMIN",
+    "id": "block_1786567169233_generic",
+    "estado": "confirmado",
+    "servicio": "MANUAL",
+    "nombre": "TURNO BLOQUEADO",
+    "tipo": "BLOQUEO",
+    "blockedSlots": [
+      "15:00"
+    ]
+  },
+  {
+    "tipo": "BLOQUEO",
+    "telefono": "00000000",
+    "id": "block_1786567169612_generic",
+    "fecha": "2026-08-17",
+    "direccion": "ADMIN",
+    "estado": "confirmado",
+    "servicio": "MANUAL",
+    "hora": "16:00",
+    "nombre": "TURNO BLOQUEADO",
+    "blockedSlots": [
+      "16:00"
+    ]
+  },
+  {
+    "estado": "confirmado",
+    "fecha": "2026-08-19",
+    "nombre": "TURNO BLOQUEADO",
+    "telefono": "00000000",
+    "hora": "07:00",
+    "direccion": "ADMIN",
+    "servicio": "MANUAL",
+    "tipo": "BLOQUEO",
+    "id": "block_1786809067034_generic",
+    "blockedSlots": [
+      "07:30"
+    ]
+  },
+  {
+    "estado": "confirmado",
+    "servicio": "MANUAL",
+    "hora": "08:00",
+    "nombre": "TURNO BLOQUEADO",
+    "fecha": "2026-08-19",
+    "direccion": "ADMIN",
+    "telefono": "00000000",
+    "id": "block_1786809067464_generic",
+    "tipo": "BLOQUEO",
+    "blockedSlots": [
+      "08:00"
+    ]
+  },
+  {
+    "tipo": "BLOQUEO",
+    "fecha": "2026-08-19",
+    "id": "block_1786809067902_generic",
+    "telefono": "00000000",
+    "direccion": "ADMIN",
+    "estado": "confirmado",
+    "hora": "09:00",
+    "nombre": "TURNO BLOQUEADO",
+    "servicio": "MANUAL",
+    "blockedSlots": [
+      "09:30"
+    ]
+  },
+  {
+    "estado": "confirmado",
+    "id": "block_1786809068498_generic",
+    "nombre": "TURNO BLOQUEADO",
+    "fecha": "2026-08-19",
+    "hora": "10:00",
+    "servicio": "MANUAL",
+    "tipo": "BLOQUEO",
+    "direccion": "ADMIN",
+    "telefono": "00000000",
+    "blockedSlots": [
+      "10:00"
+    ]
+  },
+  {
+    "estado": "confirmado",
+    "telefono": "00000000",
+    "fecha": "2026-08-19",
+    "nombre": "TURNO BLOQUEADO",
+    "hora": "11:00",
+    "direccion": "ADMIN",
+    "tipo": "BLOQUEO",
+    "id": "block_1786809069112_generic",
+    "servicio": "MANUAL",
+    "blockedSlots": [
+      "11:30"
+    ]
+  },
+  {
+    "servicio": "MANUAL",
+    "hora": "14:00",
+    "id": "block_1787173422904_generic",
+    "nombre": "TURNO BLOQUEADO",
+    "direccion": "ADMIN",
+    "tipo": "BLOQUEO",
+    "estado": "confirmado",
+    "telefono": "00000000",
+    "fecha": "2026-08-20",
+    "blockedSlots": [
+      "14:00"
+    ]
+  },
+  {
+    "tipo": "BLOQUEO",
+    "telefono": "00000000",
+    "id": "block_1787173423290_generic",
+    "servicio": "MANUAL",
+    "fecha": "2026-08-20",
+    "nombre": "TURNO BLOQUEADO",
+    "hora": "15:00",
+    "direccion": "ADMIN",
+    "estado": "confirmado",
+    "blockedSlots": [
+      "15:00"
+    ]
+  },
+  {
+    "id": "block_1787173423650_generic",
+    "estado": "confirmado",
+    "fecha": "2026-08-20",
+    "direccion": "ADMIN",
+    "tipo": "BLOQUEO",
+    "telefono": "00000000",
+    "nombre": "TURNO BLOQUEADO",
+    "hora": "16:00",
+    "servicio": "MANUAL",
+    "blockedSlots": [
+      "16:00"
+    ]
+  },
+  {
+    "direccion": "ADMIN",
+    "nombre": "TURNO BLOQUEADO",
+    "servicio": "MANUAL",
+    "estado": "confirmado",
+    "hora": "17:00",
+    "tipo": "BLOQUEO",
+    "fecha": "2026-08-20",
+    "id": "block_1787173424035_generic",
+    "telefono": "00000000",
+    "blockedSlots": [
+      "17:00"
+    ]
+  },
+  {
+    "nombre": "TURNO BLOQUEADO",
+    "hora": "17:00",
+    "id": "block_1787173424169_generic",
+    "estado": "confirmado",
+    "servicio": "MANUAL",
+    "direccion": "ADMIN",
+    "tipo": "BLOQUEO",
+    "telefono": "00000000",
+    "fecha": "2026-08-20",
+    "blockedSlots": [
+      "17:00"
+    ]
+  },
+  {
+    "estado": "confirmado",
+    "id": "block_1787173426582_generic",
+    "hora": "12:00",
+    "nombre": "TURNO BLOQUEADO",
+    "telefono": "00000000",
+    "fecha": "2026-08-20",
+    "servicio": "MANUAL",
+    "direccion": "ADMIN",
+    "tipo": "BLOQUEO",
+    "blockedSlots": [
+      "12:00"
+    ]
+  },
+  {
+    "tipo": "BLOQUEO",
+    "direccion": "ADMIN",
+    "servicio": "MANUAL",
+    "id": "block_1787173426910_generic",
+    "fecha": "2026-08-20",
+    "nombre": "TURNO BLOQUEADO",
+    "hora": "11:00",
+    "estado": "confirmado",
+    "telefono": "00000000",
+    "blockedSlots": [
+      "11:30"
+    ]
+  },
+  {
+    "tipo": "BLOQUEO",
+    "id": "block_1787173427381_generic",
+    "nombre": "TURNO BLOQUEADO",
+    "estado": "confirmado",
+    "telefono": "00000000",
+    "fecha": "2026-08-20",
+    "servicio": "MANUAL",
+    "direccion": "ADMIN",
+    "hora": "09:00",
+    "blockedSlots": [
+      "09:30"
+    ]
+  },
+  {
+    "hora": "08:00",
+    "nombre": "TURNO BLOQUEADO",
+    "id": "block_1787173427752_generic",
+    "estado": "confirmado",
+    "telefono": "00000000",
+    "servicio": "MANUAL",
+    "direccion": "ADMIN",
+    "tipo": "BLOQUEO",
+    "fecha": "2026-08-20",
+    "blockedSlots": [
+      "08:00"
+    ]
+  },
+  {
+    "hora": "08:00",
+    "servicio": "MANUAL",
+    "id": "block_1787173452633_generic",
+    "nombre": "TURNO BLOQUEADO",
+    "direccion": "ADMIN",
+    "estado": "confirmado",
+    "tipo": "BLOQUEO",
+    "fecha": "2026-08-21",
+    "telefono": "00000000",
+    "blockedSlots": [
+      "08:00"
+    ]
+  },
+  {
+    "servicio": "MANUAL",
+    "fecha": "2026-08-21",
+    "direccion": "ADMIN",
+    "tipo": "BLOQUEO",
+    "estado": "confirmado",
+    "telefono": "00000000",
+    "hora": "07:00",
+    "id": "block_1787173453021_generic",
+    "nombre": "TURNO BLOQUEADO",
+    "blockedSlots": [
+      "07:30"
+    ]
+  },
+  {
+    "tipo": "BLOQUEO",
+    "fecha": "2026-08-21",
+    "telefono": "00000000",
+    "id": "block_1787173453626_generic",
+    "estado": "confirmado",
+    "hora": "09:00",
+    "direccion": "ADMIN",
+    "servicio": "MANUAL",
+    "nombre": "TURNO BLOQUEADO",
+    "blockedSlots": [
+      "09:30"
+    ]
+  },
+  {
+    "fecha": "2026-08-21",
+    "servicio": "MANUAL",
+    "hora": "10:00",
+    "id": "block_1787173454067_generic",
+    "telefono": "00000000",
+    "estado": "confirmado",
+    "tipo": "BLOQUEO",
+    "direccion": "ADMIN",
+    "nombre": "TURNO BLOQUEADO",
+    "blockedSlots": [
+      "10:00"
+    ]
+  },
+  {
+    "id": "block_1787173462139_generic",
+    "tipo": "BLOQUEO",
+    "nombre": "TURNO BLOQUEADO",
+    "direccion": "ADMIN",
+    "servicio": "MANUAL",
+    "estado": "confirmado",
+    "fecha": "2026-08-21",
+    "telefono": "00000000",
+    "hora": "11:00",
+    "blockedSlots": [
+      "11:30"
+    ]
+  },
+  {
+    "tipo": "BLOQUEO",
+    "fecha": "2026-08-22",
+    "servicio": "MANUAL",
+    "estado": "confirmado",
+    "direccion": "ADMIN",
+    "id": "block_1787186134890_generic",
+    "nombre": "TURNO BLOQUEADO",
+    "hora": "08:00",
+    "telefono": "00000000",
+    "blockedSlots": [
+      "08:00"
+    ]
+  },
+  {
+    "id": "block_1787186135298_generic",
+    "tipo": "BLOQUEO",
+    "nombre": "TURNO BLOQUEADO",
+    "direccion": "ADMIN",
+    "estado": "confirmado",
+    "servicio": "MANUAL",
+    "fecha": "2026-08-22",
+    "telefono": "00000000",
+    "hora": "09:00",
+    "blockedSlots": [
+      "09:30"
+    ]
+  },
+  {
+    "tipo": "BLOQUEO",
+    "nombre": "TURNO BLOQUEADO",
+    "estado": "confirmado",
+    "servicio": "MANUAL",
+    "fecha": "2026-08-22",
+    "direccion": "ADMIN",
+    "id": "block_1787186135721_generic",
+    "telefono": "00000000",
+    "hora": "10:00",
+    "blockedSlots": [
+      "10:00"
+    ]
+  },
+  {
+    "estado": "confirmado",
+    "hora": "11:00",
+    "telefono": "00000000",
+    "nombre": "TURNO BLOQUEADO",
+    "direccion": "ADMIN",
+    "fecha": "2026-08-22",
+    "id": "block_1787186136103_generic",
+    "servicio": "MANUAL",
+    "tipo": "BLOQUEO",
+    "blockedSlots": [
+      "11:30"
+    ]
+  },
+  {
+    "nombre": "TURNO BLOQUEADO",
+    "id": "block_1787186136509_generic",
+    "tipo": "BLOQUEO",
+    "estado": "confirmado",
+    "servicio": "MANUAL",
+    "hora": "12:00",
+    "direccion": "ADMIN",
+    "fecha": "2026-08-22",
+    "telefono": "00000000",
+    "blockedSlots": [
+      "12:00"
+    ]
+  },
+  {
+    "telefono": "00000000",
+    "nombre": "TURNO BLOQUEADO",
+    "tipo": "BLOQUEO",
+    "id": "block_1787186138526_generic",
+    "estado": "confirmado",
+    "hora": "13:00",
+    "direccion": "ADMIN",
+    "fecha": "2026-08-22",
+    "servicio": "MANUAL",
+    "blockedSlots": [
+      "13:00"
+    ]
+  },
+  {
+    "estado": "confirmado",
+    "servicio": "MANUAL",
+    "fecha": "2026-08-22",
+    "id": "block_1787186139039_generic",
+    "tipo": "BLOQUEO",
+    "nombre": "TURNO BLOQUEADO",
+    "hora": "14:00",
+    "direccion": "ADMIN",
+    "telefono": "00000000",
+    "blockedSlots": [
+      "14:00"
+    ]
+  },
+  {
+    "telefono": "00000000",
+    "id": "block_1787186139491_generic",
+    "hora": "15:00",
+    "direccion": "ADMIN",
+    "tipo": "BLOQUEO",
+    "nombre": "TURNO BLOQUEADO",
+    "fecha": "2026-08-22",
+    "estado": "confirmado",
+    "servicio": "MANUAL",
+    "blockedSlots": [
+      "15:00"
+    ]
+  },
+  {
+    "id": "block_1787186139628_generic",
+    "nombre": "TURNO BLOQUEADO",
+    "servicio": "MANUAL",
+    "estado": "confirmado",
+    "hora": "15:00",
+    "direccion": "ADMIN",
+    "tipo": "BLOQUEO",
+    "telefono": "00000000",
+    "fecha": "2026-08-22",
+    "blockedSlots": [
+      "15:00"
+    ]
+  },
+  {
+    "tipo": "BLOQUEO",
+    "fecha": "2026-08-22",
+    "id": "block_1787186139988_generic",
+    "direccion": "ADMIN",
+    "servicio": "MANUAL",
+    "estado": "confirmado",
+    "telefono": "00000000",
+    "hora": "16:00",
+    "nombre": "TURNO BLOQUEADO",
+    "blockedSlots": [
+      "16:00"
+    ]
+  },
+  {
+    "tipo": "BLOQUEO",
+    "id": "block_1787186140120_generic",
+    "fecha": "2026-08-22",
+    "estado": "confirmado",
+    "direccion": "ADMIN",
+    "telefono": "00000000",
+    "nombre": "TURNO BLOQUEADO",
+    "servicio": "MANUAL",
+    "hora": "16:00",
+    "blockedSlots": [
+      "16:00"
+    ]
+  },
+  {
+    "servicio": "MANUAL",
+    "fecha": "2026-08-22",
+    "tipo": "BLOQUEO",
+    "id": "block_1787186140448_generic",
+    "direccion": "ADMIN",
+    "estado": "confirmado",
+    "hora": "17:00",
+    "telefono": "00000000",
+    "nombre": "TURNO BLOQUEADO",
+    "blockedSlots": [
+      "17:00"
+    ]
+  },
+  {
+    "fecha": "2026-08-22",
+    "servicio": "MANUAL",
+    "hora": "17:00",
+    "telefono": "00000000",
+    "estado": "confirmado",
+    "tipo": "BLOQUEO",
+    "id": "block_1787186140601_generic",
+    "direccion": "ADMIN",
+    "nombre": "TURNO BLOQUEADO",
+    "blockedSlots": [
+      "17:00"
+    ]
+  },
+  {
+    "id": "block_1787331392615_generic",
+    "estado": "confirmado",
+    "direccion": "ADMIN",
+    "fecha": "2026-08-24",
+    "tipo": "BLOQUEO",
+    "servicio": "MANUAL",
+    "nombre": "TURNO BLOQUEADO",
+    "hora": "09:00",
+    "telefono": "00000000",
+    "blockedSlots": [
+      "09:00"
+    ]
+  },
+  {
+    "servicio": "MANUAL",
+    "estado": "confirmado",
+    "fecha": "2026-08-24",
+    "tipo": "BLOQUEO",
+    "id": "block_1787331393029_generic",
+    "nombre": "TURNO BLOQUEADO",
+    "direccion": "ADMIN",
+    "hora": "10:00",
+    "telefono": "00000000",
+    "blockedSlots": [
+      "10:00"
+    ]
+  },
+  {
+    "tipo": "BLOQUEO",
+    "telefono": "00000000",
+    "fecha": "2026-08-24",
+    "nombre": "TURNO BLOQUEADO",
+    "hora": "08:00",
+    "servicio": "MANUAL",
+    "direccion": "ADMIN",
+    "id": "block_1787331394870_generic",
+    "estado": "confirmado",
+    "blockedSlots": [
+      "08:00"
+    ]
+  },
+  {
+    "estado": "confirmado",
+    "fecha": "2026-08-24",
+    "id": "block_1787331395203_generic",
+    "tipo": "BLOQUEO",
+    "servicio": "MANUAL",
+    "nombre": "TURNO BLOQUEADO",
+    "hora": "07:00",
+    "telefono": "00000000",
+    "direccion": "ADMIN",
+    "blockedSlots": [
+      "07:00"
+    ]
+  },
+  {
+    "hora": "11:00",
+    "telefono": "00000000",
+    "nombre": "TURNO BLOQUEADO",
+    "servicio": "MANUAL",
+    "id": "block_1787331398287_generic",
+    "estado": "confirmado",
+    "direccion": "ADMIN",
+    "fecha": "2026-08-24",
+    "tipo": "BLOQUEO",
+    "blockedSlots": [
+      "11:30"
+    ]
+  },
+  {
+    "estado": "confirmado",
+    "direccion": "ADMIN",
+    "fecha": "2026-08-24",
+    "nombre": "TURNO BLOQUEADO",
+    "hora": "12:00",
+    "telefono": "00000000",
+    "servicio": "MANUAL",
+    "tipo": "BLOQUEO",
+    "id": "block_1787331398738_generic",
+    "blockedSlots": [
+      "12:00"
+    ]
+  },
+  {
+    "servicio": "MANUAL",
+    "nombre": "TURNO BLOQUEADO",
+    "hora": "13:00",
+    "estado": "confirmado",
+    "direccion": "ADMIN",
+    "id": "block_1787354130449_generic",
+    "telefono": "00000000",
+    "tipo": "BLOQUEO",
+    "fecha": "2026-08-24",
+    "blockedSlots": [
+      "13:00"
+    ]
+  },
+  {
+    "direccion": "ADMIN",
+    "servicio": "MANUAL",
+    "estado": "confirmado",
+    "fecha": "2026-08-24",
+    "tipo": "BLOQUEO",
+    "nombre": "TURNO BLOQUEADO",
+    "id": "block_1787354130895_generic",
+    "hora": "14:00",
+    "telefono": "00000000",
+    "blockedSlots": [
+      "14:00"
+    ]
+  },
+  {
+    "id": "block_1787354131023_generic",
+    "estado": "confirmado",
+    "telefono": "00000000",
+    "direccion": "ADMIN",
+    "fecha": "2026-08-24",
+    "nombre": "TURNO BLOQUEADO",
+    "hora": "14:00",
+    "tipo": "BLOQUEO",
+    "servicio": "MANUAL",
+    "blockedSlots": [
+      "14:00"
+    ]
+  },
+  {
+    "telefono": "00000000",
+    "fecha": "2026-08-24",
+    "id": "block_1787354131402_generic",
+    "tipo": "BLOQUEO",
+    "hora": "15:00",
+    "direccion": "ADMIN",
+    "estado": "confirmado",
+    "nombre": "TURNO BLOQUEADO",
+    "servicio": "MANUAL",
+    "blockedSlots": [
+      "15:00"
+    ]
+  },
+  {
+    "telefono": "00000000",
+    "hora": "15:00",
+    "nombre": "TURNO BLOQUEADO",
+    "id": "block_1787354131503_generic",
+    "direccion": "ADMIN",
+    "estado": "confirmado",
+    "servicio": "MANUAL",
+    "tipo": "BLOQUEO",
+    "fecha": "2026-08-24",
+    "blockedSlots": [
+      "15:00"
+    ]
+  },
+  {
+    "nombre": "TURNO BLOQUEADO",
+    "telefono": "00000000",
+    "hora": "16:00",
+    "id": "block_1787354131844_generic",
+    "estado": "confirmado",
+    "direccion": "ADMIN",
+    "tipo": "BLOQUEO",
+    "fecha": "2026-08-24",
+    "servicio": "MANUAL",
+    "blockedSlots": [
+      "16:00"
+    ]
+  },
+  {
+    "tipo": "BLOQUEO",
+    "fecha": "2026-08-24",
+    "direccion": "ADMIN",
+    "estado": "confirmado",
+    "id": "block_1787354131981_generic",
+    "servicio": "MANUAL",
+    "nombre": "TURNO BLOQUEADO",
+    "telefono": "00000000",
+    "hora": "16:00",
+    "blockedSlots": [
+      "16:00"
+    ]
+  },
+  {
+    "telefono": "00000000",
+    "tipo": "BLOQUEO",
+    "id": "block_1787354132399_generic",
+    "hora": "17:00",
+    "nombre": "TURNO BLOQUEADO",
+    "fecha": "2026-08-24",
+    "servicio": "MANUAL",
+    "estado": "confirmado",
+    "direccion": "ADMIN",
+    "blockedSlots": [
+      "17:00"
+    ]
+  },
+  {
+    "servicio": "MANUAL",
+    "tipo": "BLOQUEO",
+    "telefono": "00000000",
+    "hora": "17:00",
+    "fecha": "2026-08-24",
+    "nombre": "TURNO BLOQUEADO",
+    "direccion": "ADMIN",
+    "id": "block_1787354132542_generic",
+    "estado": "confirmado",
+    "blockedSlots": [
+      "17:00"
+    ]
+  },
+  {
+    "estado": "confirmado",
+    "fecha": "2026-08-24",
+    "nombre": "TURNO BLOQUEADO",
+    "telefono": "00000000",
+    "hora": "13:00",
+    "servicio": "MANUAL",
+    "tipo": "BLOQUEO",
+    "direccion": "ADMIN",
+    "id": "block_1787354135162_generic",
+    "blockedSlots": [
+      "13:00"
+    ]
+  },
+  {
+    "id": "block_1787354135305_generic",
+    "hora": "13:00",
+    "servicio": "MANUAL",
+    "tipo": "BLOQUEO",
+    "telefono": "00000000",
+    "nombre": "TURNO BLOQUEADO",
+    "direccion": "ADMIN",
+    "fecha": "2026-08-24",
+    "estado": "confirmado",
+    "blockedSlots": [
+      "13:00"
+    ]
+  }
+]

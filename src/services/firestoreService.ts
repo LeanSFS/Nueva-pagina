@@ -9,13 +9,54 @@ import {
   query, 
   where,
   writeBatch,
+  runTransaction,
   onSnapshot
 } from 'firebase/firestore';
 import { db, auth } from './firebase.ts';
 import { SERVICES, VEHICLES } from '../constants.ts';
 import { ArcaConfig, ArcaFacturaRecord } from '../types.ts';
-import bundledFacturasJson from '../../public/facturas_arca.json';
-import bundledMovementsJson from '../../public/movements.json';
+import {
+  computeRequiredBlockedSlots,
+  estimateDurationFromServiceName,
+  normalizeCatalogServices,
+  TALLER_SHORT_ADDRESS,
+} from './bookingEngine.ts';
+import { telegramService } from './telegramService.ts';
+
+// Client-side idempotency memory map so double-tap returns the same persisted booking immediately
+const confirmedBookingsByKey = new Map<string, Booking>();
+
+function dispatchPushSyncToBackend(
+  url: string,
+  payload: Record<string, any>,
+  idempotencyKey: string
+) {
+  const sendOnce = () =>
+    fetch(url, {
+      method: 'POST',
+      keepalive: true,
+      headers: {
+        'Content-Type': 'application/json',
+        'X-Idempotency-Key': idempotencyKey,
+      },
+      body: JSON.stringify(payload),
+    });
+
+  sendOnce()
+    .then((res) => {
+      if (!res.ok) {
+        setTimeout(() => {
+          sendOnce().catch(() => null);
+        }, 4500);
+      }
+    })
+    .catch(() => {
+      // Retry once after 4.5s in case Render free tier was waking up from cold start
+      setTimeout(() => {
+        sendOnce().catch(() => null);
+      }, 4500);
+    });
+}
 
 // --- Error Handler conformance with FirestoreErrorInfo schema ---
 export enum OperationType {
@@ -253,17 +294,17 @@ function isUserAdmin(): boolean {
   return email === 'leandro.saralegui@gmail.com' || user.uid === 'AYbEVBVfFxcx9vgxAWb83cJvDV02';
 }
 
-// --- Validate Connection on boot ---
-async function testConnection() {
-  try {
-    await withTimeout(getDoc(doc(db, 'test', 'connection')), 3000);
-  } catch (error) {
-    if (error instanceof Error) {
-      console.warn("Firestore connection check notice:", error.message);
-    }
+// Connection is validated lazily on demand (no eager read on initial page load)
+
+export class SlotConflictError extends Error {
+  code = 'SLOT_CONFLICT' as const;
+  conflictingSlots: string[];
+  constructor(conflictingSlots: string[], message = 'Ese horario acaba de ser reservado. Elegí otro disponible.') {
+    super(message);
+    this.name = 'SlotConflictError';
+    this.conflictingSlots = conflictingSlots;
   }
 }
-testConnection();
 
 // --- Firestore Base API ---
 
@@ -414,56 +455,34 @@ export function getNextBlockInSameShift(startHour: string): string | null {
 export function calculateDurationFromServiceName(serviceName: string, _modalidad?: string): number {
   if (!serviceName) return 120;
   const lower = serviceName.toLowerCase();
-  
-  // Respetar bloqueos manuales
   if (lower.includes('bloqueado') || lower.includes('bloqueo')) return 120;
-
-  const hasTapizadosTela =
-    lower.includes('tapizados de tela') ||
-    lower.includes('tapizados tela') ||
-    (lower.includes('tapizado') && !lower.includes('cuero'));
-
-  let total = 0;
-  if (lower.includes('full') || lower.includes('combo') || (lower.includes('exterior') && lower.includes('interior'))) {
-    total = 120; // 1 bloque de 2 horas
-    if (hasTapizadosTela) total = 240; // 2 bloques (4 horas)
-    if (lower.includes('techo')) total += 45;
-    if (lower.includes('cuero')) total += 45;
-  } else {
-    if (lower.includes('exterior')) total += 60;
-    if (lower.includes('interior')) total += 60;
-    if (hasTapizadosTela) total += 180; // Tapizados de tela requiere 2 bloques
-    if (lower.includes('tapizados de cuero') || lower.includes('cuero')) total += 45;
-    if (lower.includes('techo')) total += 45;
-    if (lower.includes('vidrios')) total += 30;
-    if (total === 0) total = 120;
-  }
-
-  return total;
+  return estimateDurationFromServiceName(serviceName);
 }
 
-export function calculateBlockedSlotsForStart(startHour: string, durationMinutes: number, fechaStr?: string): string[] {
+export function calculateBlockedSlotsForStart(
+  startHour: string,
+  durationMinutes: number,
+  fechaStr?: string,
+  bufferMinutes = 0
+): string[] {
   if (!startHour) return ['07:30'];
 
-  const blocksNeeded = (durationMinutes || 60) > 120 ? 2 : 1;
-
-  // Para bloques unificados de verano (07:30, 09:30, 11:30, 17:00, 19:00)
-  if (SUMMER_UNIFIED_BLOCKS.includes(startHour)) {
-    if (blocksNeeded === 1) {
-      return [startHour];
+  if (fechaStr && SUMMER_UNIFIED_BLOCKS.includes(startHour)) {
+    const computed = computeRequiredBlockedSlots({
+      dateIso: fechaStr,
+      startHour,
+      workDurationMinutes: durationMinutes || 60,
+      bufferMinutes,
+    });
+    if (computed && computed.length > 0) {
+      return computed;
     }
-    const nextSlot = getNextBlockInSameShift(startHour);
-    const offered = getOfferedBlocksForDate(fechaStr);
-    if (nextSlot && offered.includes(nextSlot)) {
-      return [startHour, nextSlot];
-    }
-    return [startHour];
   }
 
-  // Respaldo para horarios manuales o previos al cambio
+  // Fallback for manual/legacy off-grid hours
   const [h, m] = startHour.split(':').map(Number);
   const startMins = h * 60 + (m || 0);
-  const endMins = startMins + (durationMinutes || 60);
+  const endMins = startMins + (durationMinutes || 60) + Math.max(0, bufferMinutes);
   const offered = getOfferedBlocksForDate(fechaStr);
   const blocked: string[] = [];
 
@@ -750,33 +769,45 @@ export const firestoreService = {
     }
     setLocalCache('lys_cache_taken_slots', localTaken);
 
-    // Prepare complete formatted text descriptions so all details are preserved in Firestore
-    let fullServicio = booking.servicio || '';
-    if (booking.modalidad === 'domicilio' && !fullServicio.includes('[A DOMICILIO')) {
-      fullServicio += ` [A DOMICILIO 🏠]`;
-    }
-    if (booking.recargoDomicilio && booking.recargoDomicilio > 0 && !fullServicio.includes('Recargo')) {
-      fullServicio += ` (Recargo: $${booking.recargoDomicilio.toLocaleString('es-AR')})`;
-    }
+    const modalidad: 'taller' | 'domicilio' = booking.modalidad === 'domicilio' ? 'domicilio' : 'taller';
+    const numericViatico =
+      modalidad === 'domicilio' && typeof booking.recargoDomicilio === 'number' && Number.isFinite(booking.recargoDomicilio)
+        ? Math.max(0, Math.round(booking.recargoDomicilio))
+        : 0;
+    const numericPrecioTotal =
+      typeof booking.precioTotal === 'number' && Number.isFinite(booking.precioTotal)
+        ? Math.max(0, Math.round(booking.precioTotal))
+        : undefined;
 
-    let fullDireccion = booking.direccion || 'Taller (Venezuela 1659, Cipolletti)';
-    if (booking.indicacionesDomicilio && !fullDireccion.includes(booking.indicacionesDomicilio)) {
-      fullDireccion += ` (Entre: ${booking.indicacionesDomicilio})`;
-    }
+    // Clean, strictly validated Firestore document adhering to live Firestore security rules (<= 16 keys)
+    const cleanDireccion =
+      modalidad === 'domicilio'
+        ? (booking.direccion || '').trim()
+        : TALLER_SHORT_ADDRESS;
 
-    // Clean, strictly validated Firestore document adhering to live Firestore security rules
-    const firestoreBooking = {
+    const firestoreBooking: Record<string, any> = {
       id: booking.id,
       fecha: booking.fecha,
       hora: booking.hora,
       tipo: booking.tipo || 'Auto',
-      servicio: fullServicio.slice(0, 490),
+      servicio: (booking.servicio || '').slice(0, 490),
       nombre: booking.nombre || 'Cliente',
       telefono: booking.telefono || '-',
-      direccion: fullDireccion.slice(0, 490),
+      direccion: cleanDireccion.slice(0, 490),
       estado: booking.estado || 'pendiente',
-      blockedSlots: hoursToBlock
+      blockedSlots: hoursToBlock,
+      modalidad,
+      recargoDomicilio: numericViatico,
     };
+    if (typeof numericPrecioTotal === 'number') {
+      firestoreBooking.precioTotal = numericPrecioTotal;
+    }
+    if (modalidad === 'domicilio' && booking.indicacionesDomicilio?.trim()) {
+      firestoreBooking.indicacionesDomicilio = booking.indicacionesDomicilio.trim().slice(0, 490);
+    }
+    if (modalidad === 'domicilio' && typeof booking.cumpleRequisitosDomicilio === 'boolean') {
+      firestoreBooking.cumpleRequisitosDomicilio = booking.cumpleRequisitosDomicilio;
+    }
 
     // Synchronize to server-side persistent database & trigger admin push notification
     try {
@@ -784,10 +815,9 @@ export const firestoreService = {
       const syncPromise = fetch(bookingEndpoint, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ ...booking, servicio: fullServicio, direccion: fullDireccion, isBlocked })
+        body: JSON.stringify({ ...firestoreBooking, isBlocked })
       });
       if (isStaticHost()) {
-        // Non-blocking on static host so cold-start backend wake-up never delays customer booking
         syncPromise.catch(() => null);
       } else {
         await syncPromise;
@@ -816,10 +846,8 @@ export const firestoreService = {
 
         await withTimeout(bach.commit(), 5000);
       });
-      console.log(`Booking ${booking.id} and ${hoursToBlock.length} taken slots registered successfully in Cloud Firestore!`);
     } catch (e: any) {
       console.warn(`Batch write warning for ${booking.id}, ensuring taken slots are saved:`, e);
-      // Secondary fallback: guarantee that taken_slots are stored individually so slot is 100% blocked
       for (const h of hoursToBlock) {
         try {
           const sId = `${booking.fecha}_${h}`;
@@ -835,10 +863,356 @@ export const firestoreService = {
       }
     }
 
-    // Notify local views (Agenda, etc.) immediately
     if (typeof window !== 'undefined') {
-      window.dispatchEvent(new CustomEvent('lys_booking_updated', { detail: booking }));
+      window.dispatchEvent(new CustomEvent('lys_booking_updated', { detail: firestoreBooking }));
     }
+  },
+
+  /**
+   * Atomic customer booking creation with server/Firestore revalidation and idempotency.
+   * - Same `idempotencyKey` -> returns existing booking without duplicating.
+   * - Concurrent booking on same slot -> throws SlotConflictError without overwriting.
+   * - Notification failures never break or roll back a persisted reservation.
+   */
+  async createBookingAtomic(
+    bookingInput: Omit<Booking, 'id'> & { id?: string },
+    options: { idempotencyKey: string; isBlocked?: boolean }
+  ): Promise<{ booking: Booking; deduplicated: boolean }> {
+    const safeKey = String(options.idempotencyKey || '')
+      .replace(/[^a-zA-Z0-9_-]/g, '')
+      .slice(0, 64);
+
+    // Client-side idempotency fast path (double-tap / immediate retry)
+    if (safeKey && confirmedBookingsByKey.has(safeKey)) {
+      return { booking: confirmedBookingsByKey.get(safeKey)!, deduplicated: true };
+    }
+
+    const deterministicId =
+      bookingInput.id ||
+      (safeKey ? `book_${safeKey}` : `book_${Date.now()}_${Math.floor(Math.random() * 1000)}`);
+    const isBlocked = Boolean(options.isBlocked);
+    const modalidad: 'taller' | 'domicilio' = bookingInput.modalidad === 'domicilio' ? 'domicilio' : 'taller';
+
+    const hoursToBlock = sanitizeBlockedSlots(
+      bookingInput.fecha,
+      bookingInput.hora,
+      bookingInput.blockedSlots,
+      bookingInput.servicio
+    );
+
+    const numericViatico =
+      modalidad === 'domicilio' &&
+      typeof bookingInput.recargoDomicilio === 'number' &&
+      Number.isFinite(bookingInput.recargoDomicilio)
+        ? Math.max(0, Math.round(bookingInput.recargoDomicilio))
+        : 0;
+
+    const numericPrecioTotal =
+      typeof bookingInput.precioTotal === 'number' && Number.isFinite(bookingInput.precioTotal)
+        ? Math.max(0, Math.round(bookingInput.precioTotal))
+        : 0;
+
+    const cleanDireccion =
+      modalidad === 'domicilio'
+        ? (bookingInput.direccion || '').trim()
+        : TALLER_SHORT_ADDRESS;
+
+    const firestoreBooking: Booking = {
+      id: deterministicId,
+      fecha: bookingInput.fecha,
+      hora: bookingInput.hora,
+      tipo: bookingInput.tipo || 'Auto',
+      servicio: (bookingInput.servicio || '').slice(0, 490),
+      nombre: (bookingInput.nombre || 'Cliente').slice(0, 145),
+      telefono: (bookingInput.telefono || '-').slice(0, 48),
+      direccion: cleanDireccion.slice(0, 490),
+      estado: bookingInput.estado || 'pendiente',
+      blockedSlots: hoursToBlock,
+      modalidad,
+      recargoDomicilio: numericViatico,
+      precioTotal: numericPrecioTotal,
+      ...(modalidad === 'domicilio' && bookingInput.indicacionesDomicilio?.trim()
+        ? { indicacionesDomicilio: bookingInput.indicacionesDomicilio.trim().slice(0, 490) }
+        : {}),
+      ...(modalidad === 'domicilio' && typeof bookingInput.cumpleRequisitosDomicilio === 'boolean'
+        ? { cumpleRequisitosDomicilio: bookingInput.cumpleRequisitosDomicilio }
+        : {}),
+    };
+
+    const formattedPriceTag =
+      numericPrecioTotal > 0
+        ? ` ($${numericPrecioTotal.toLocaleString('es-AR')})`
+        : '';
+    const legacyServicio = `${firestoreBooking.servicio}${
+      firestoreBooking.servicio.includes('$') ? '' : formattedPriceTag
+    }`.slice(0, 490);
+    const legacyDireccion = (
+      modalidad === 'domicilio' && bookingInput.indicacionesDomicilio?.trim()
+        ? `${cleanDireccion} · Ref: ${bookingInput.indicacionesDomicilio.trim()}`
+        : cleanDireccion
+    ).slice(0, 490);
+
+    // Strict 9-field payload compatible with legacy/hardened Firestore booking rules
+    const legacyCompatibleBooking = {
+      id: firestoreBooking.id,
+      fecha: firestoreBooking.fecha,
+      hora: firestoreBooking.hora,
+      tipo: firestoreBooking.tipo,
+      servicio: legacyServicio,
+      nombre: firestoreBooking.nombre,
+      telefono: firestoreBooking.telefono,
+      direccion: legacyDireccion,
+      estado: firestoreBooking.estado,
+    };
+
+    let persistedBooking: Booking | null = null;
+    let deduplicated = false;
+    let firestoreOk = false;
+    let serverOk = false;
+
+    // 1. Authoritative Cloud Firestore write FIRST (never calls tx.get on bookings/{id} because
+    //    public clients have create-only permission on bookings and read+write on taken_slots!)
+    const slotItems = hoursToBlock.map((h) => ({
+      hour: h,
+      slotId: `${firestoreBooking.fecha}_${h}`,
+      ref: doc(db, 'taken_slots', `${firestoreBooking.fecha}_${h}`),
+    }));
+
+    const isPermissionError = (err: any) =>
+      err?.code === 'permission-denied' ||
+      String(err?.message || '').toLowerCase().includes('permission') ||
+      String(err?.message || '').toLowerCase().includes('insufficient');
+
+    const writeAtomicTransaction = async (bookingPayload: Record<string, any>) => {
+      await withTimeout(
+        runTransaction(db, async (tx) => {
+          // Read ONLY public taken_slots atomically before creating the booking
+          const conflicts: string[] = [];
+          for (const item of slotItems) {
+            const snap = await tx.get(item.ref);
+            if (snap.exists()) {
+              conflicts.push(item.hour);
+            }
+          }
+
+          if (conflicts.length > 0 && !isBlocked) {
+            throw new SlotConflictError(conflicts);
+          }
+
+          const bookingRef = doc(db, 'bookings', deterministicId);
+          tx.set(bookingRef, bookingPayload);
+          for (const item of slotItems) {
+            tx.set(item.ref, {
+              id: item.slotId,
+              fecha: firestoreBooking.fecha,
+              hora: item.hour,
+              isBlocked,
+            });
+          }
+        }),
+        10000
+      );
+    };
+
+    const writeVerifiedBatch = async (bookingPayload: Record<string, any>) => {
+      if (!isBlocked) {
+        const conflicts: string[] = [];
+        for (const item of slotItems) {
+          const snap = await withTimeout(getDoc(item.ref), 5000);
+          if (snap.exists()) {
+            conflicts.push(item.hour);
+          }
+        }
+        if (conflicts.length > 0) {
+          throw new SlotConflictError(conflicts);
+        }
+      }
+
+      const batch = writeBatch(db);
+      batch.set(doc(db, 'bookings', deterministicId), bookingPayload);
+      for (const item of slotItems) {
+        batch.set(item.ref, {
+          id: item.slotId,
+          fecha: firestoreBooking.fecha,
+          hora: item.hour,
+          isBlocked,
+        });
+      }
+      await withTimeout(batch.commit(), 8000);
+    };
+
+    try {
+      await writeAtomicTransaction(firestoreBooking);
+      firestoreOk = true;
+      persistedBooking = firestoreBooking;
+    } catch (txErr: any) {
+      if (txErr instanceof SlotConflictError || txErr?.code === 'SLOT_CONFLICT') {
+        throw txErr;
+      }
+
+      // If deployed Firestore rules enforce the strict 9-field schema on public creates,
+      // immediately commit with the 9-field compatible payload (still locking ALL taken_slots!)
+      if (isPermissionError(txErr)) {
+        try {
+          await writeAtomicTransaction(legacyCompatibleBooking);
+          firestoreOk = true;
+          persistedBooking = firestoreBooking;
+        } catch (legacyTxErr: any) {
+          if (legacyTxErr instanceof SlotConflictError || legacyTxErr?.code === 'SLOT_CONFLICT') {
+            throw legacyTxErr;
+          }
+          console.warn('Firestore legacy transaction fallback to verified writeBatch:', legacyTxErr);
+        }
+      } else {
+        console.warn('Firestore runTransaction fallback to verified writeBatch:', txErr);
+      }
+
+      // Verified getDoc + writeBatch fallback if transaction failed
+      if (!firestoreOk) {
+        try {
+          await writeVerifiedBatch(firestoreBooking);
+          firestoreOk = true;
+          persistedBooking = firestoreBooking;
+        } catch (batchErr: any) {
+          if (batchErr instanceof SlotConflictError || batchErr?.code === 'SLOT_CONFLICT') {
+            throw batchErr;
+          }
+          if (isPermissionError(batchErr)) {
+            try {
+              await writeVerifiedBatch(legacyCompatibleBooking);
+              firestoreOk = true;
+              persistedBooking = firestoreBooking;
+            } catch (legacyBatchErr: any) {
+              if (legacyBatchErr instanceof SlotConflictError || legacyBatchErr?.code === 'SLOT_CONFLICT') {
+                throw legacyBatchErr;
+              }
+              console.error('Firestore legacy batch persistence failed:', legacyBatchErr);
+            }
+          } else {
+            console.error('Firestore booking persistence failed:', batchErr);
+          }
+        }
+      }
+    }
+
+    // 2. Sync to same-origin Node server (when running on Express/Render/preview) & trigger push notifications
+    const syncPayload = {
+      ...(persistedBooking || firestoreBooking),
+      idempotencyKey: safeKey || deterministicId,
+      isBlocked,
+      atomic: !firestoreOk, // If Firestore already locked the slot atomically, don't reject server mirror
+    };
+
+    if (!isStaticHost()) {
+      try {
+        const bookingEndpoint = getBackendApiUrl('/api/bookings');
+        const res = await withTimeout(
+          fetch(bookingEndpoint, {
+            method: 'POST',
+            keepalive: true,
+            headers: {
+              'Content-Type': 'application/json',
+              'X-Idempotency-Key': safeKey || deterministicId,
+            },
+            body: JSON.stringify(syncPayload),
+          }),
+          8000
+        );
+
+        if (res.status === 409 && !firestoreOk) {
+          const body = await res.json().catch(() => ({}));
+          throw new SlotConflictError(
+            Array.isArray(body?.conflictingSlots) ? body.conflictingSlots : hoursToBlock,
+            body?.message || 'Ese horario acaba de ser reservado por otra persona. Elegí otro disponible.'
+          );
+        }
+
+        if (res.ok) {
+          const data = await res.json().catch(() => ({}));
+          serverOk = true;
+          deduplicated = Boolean(data?.deduplicated);
+          if (!persistedBooking && data?.booking) {
+            persistedBooking = data.booking as Booking;
+          }
+        }
+      } catch (srvErr: any) {
+        if (srvErr instanceof SlotConflictError || srvErr?.code === 'SLOT_CONFLICT') {
+          throw srvErr;
+        }
+        console.warn('Local backend /api/bookings sync warning:', srvErr);
+      }
+    }
+
+    // Must persist to Firestore on production/preview hosts (never silently lose a cloud booking!)
+    const isLocalTestHost =
+      typeof window !== 'undefined' &&
+      (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1');
+
+    if (!firestoreOk && !(isLocalTestHost && serverOk)) {
+      throw new Error(
+        'No pudimos guardar tu reserva en la nube. Revisá tu conexión e intentá nuevamente; tus datos siguen cargados.'
+      );
+    }
+
+    const finalBooking = persistedBooking || firestoreBooking;
+    if (safeKey) {
+      confirmedBookingsByKey.set(safeKey, finalBooking);
+    }
+
+    // 3. Reliably notify Telegram Bot + production Render Push Server!
+    if (!deduplicated && !isBlocked) {
+      telegramService
+        .sendBookingNotification({
+          nombre: finalBooking.nombre,
+          telefono: finalBooking.telefono,
+          tipo: finalBooking.tipo,
+          servicio: finalBooking.servicio,
+          fecha: finalBooking.fecha,
+          hora: finalBooking.hora,
+          direccion: finalBooking.direccion,
+          modalidad: finalBooking.modalidad,
+          precioTotal: finalBooking.precioTotal,
+          recargoDomicilio: finalBooking.recargoDomicilio,
+          indicacionesDomicilio: finalBooking.indicacionesDomicilio,
+        })
+        .catch(() => null);
+
+      if (typeof window !== 'undefined') {
+        const host = window.location.hostname;
+        const alreadyOnRender = host.includes('onrender.com');
+        const shouldPingRenderPush = !alreadyOnRender && !isLocalTestHost;
+        if (shouldPingRenderPush) {
+          const renderPushUrl = `${DEFAULT_BACKEND_API_URL}/api/bookings`;
+          dispatchPushSyncToBackend(
+            renderPushUrl,
+            { ...finalBooking, idempotencyKey: safeKey || deterministicId, isBlocked: false, atomic: false },
+            safeKey || deterministicId
+          );
+        }
+      }
+    }
+
+    // 4. Update local cache & notify listeners
+    this.unmarkBookingDeleted(finalBooking.id);
+    const localBookings = getLocalCache<Booking[]>('lys_cache_bookings', []);
+    if (!localBookings.some((b) => b.id === finalBooking.id)) {
+      localBookings.push(finalBooking);
+      setLocalCache('lys_cache_bookings', localBookings);
+    }
+    const localTaken = getLocalCache<TakenSlot[]>('lys_cache_taken_slots', []);
+    for (const h of hoursToBlock) {
+      const sId = `${finalBooking.fecha}_${h}`;
+      if (!localTaken.some((ts) => ts.id === sId)) {
+        localTaken.push({ id: sId, fecha: finalBooking.fecha, hora: h, isBlocked });
+      }
+    }
+    setLocalCache('lys_cache_taken_slots', localTaken);
+
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(new CustomEvent('lys_booking_updated', { detail: finalBooking }));
+    }
+
+    return { booking: finalBooking, deduplicated };
   },
 
   async deleteBooking(bookingId: string, fecha: string, hora: string): Promise<void> {
@@ -1263,132 +1637,113 @@ export const firestoreService = {
 
   // ------------------ 2. PUBLIC AVAILABILITY ------------------
 
-  async getPublicTakenSlots(): Promise<TakenSlot[]> {
+  /**
+   * Bounded O(window) public availability query:
+   * Queries ONLY `taken_slots` inside [fromDate, toDate] (default 14 days).
+   * NEVER downloads full historical `bookings` collection!
+   * Throws when ALL remote sources fail so UI never fakes "todo libre".
+   */
+  async getPublicTakenSlots(fromDate?: string, toDate?: string): Promise<TakenSlot[]> {
     const colPath = 'taken_slots';
-    let unblockedDays = new Set<string>();
-    let unblockedSlots = new Set<string>();
 
-    try {
-      // Calculate today's date in Argentina timezone
-      let todayStr = new Date().toISOString().split('T')[0];
+    // Compute Argentina date window [todayStr, endDateStr]
+    let todayStr = fromDate || new Date().toISOString().split('T')[0];
+    if (!fromDate) {
       try {
-        const formatter = new Intl.DateTimeFormat('en-CA', {
+        todayStr = new Intl.DateTimeFormat('en-CA', {
           timeZone: 'America/Argentina/Buenos_Aires',
           year: 'numeric',
           month: '2-digit',
-          day: '2-digit'
-        });
-        todayStr = formatter.format(new Date());
-      } catch (e) {
-        console.warn('Fallback to system timezone for todayStr:', e);
-      }
-
-      const resMap = new Map<string, TakenSlot>();
-      const overrides = await syncScheduleOverrides();
-      unblockedDays = overrides.unblockedDays;
-      unblockedSlots = overrides.unblockedSlots;
-
-      // 0. Query server-side persistent taken slots first (always fast and quota-independent)
-      try {
-        const sRes = await safeFetchApi('/api/taken_slots', undefined, 4000);
-        if (sRes && sRes.ok) {
-          const sSlots: TakenSlot[] = await sRes.json();
-          if (Array.isArray(sSlots)) {
-            sSlots.forEach(s => {
-              if (s && s.id && s.fecha >= todayStr) {
-                const suppressedByOverride =
-                  Boolean(s.isBlocked) &&
-                  (unblockedDays.has(s.fecha) || unblockedSlots.has(s.id) || unblockedSlots.has(`${s.fecha}_${s.hora}`));
-                if (!suppressedByOverride) {
-                  resMap.set(s.id, s);
-                }
-              }
-            });
-          }
-        }
-      } catch (err) {}
-
-      // 1. Query Firestore taken_slots if available
-      try {
-        const q = query(
-          collection(db, colPath), 
-          where('fecha', '>=', todayStr)
-        );
-        const snap = await withTimeout(getDocs(q), 3000);
-        snap.forEach(docSnap => {
-          const data = docSnap.data() as TakenSlot;
-          if (data && data.id) {
-            const suppressedByOverride =
-              Boolean(data.isBlocked) &&
-              (unblockedDays.has(data.fecha) || unblockedSlots.has(data.id) || unblockedSlots.has(`${data.fecha}_${data.hora}`));
-            if (!suppressedByOverride) {
-              resMap.set(data.id, data);
-            }
-          }
-        });
-      } catch (cloudErr) {
-        console.warn('Could not query Firestore cloud taken_slots, using server & local data:', cloudErr);
-      }
-
-      // ALSO cross-reference active bookings to dynamically block all slots required by their duration
-      try {
-        const allBookings = await this.getBookings();
-        const activeBookings = allBookings.filter(b => b.fecha >= todayStr && b.estado !== 'cancelado');
-
-        for (const bk of activeBookings) {
-          const isManualBlock =
-            bk.tipo === 'BLOQUEO' ||
-            bk.nombre?.includes('BLOQUEADO') ||
-            bk.servicio?.includes('BLOQUEO') ||
-            bk.id.startsWith('block_') ||
-            bk.id.startsWith('slot_');
-
-          if (isManualBlock && unblockedDays.has(bk.fecha)) continue;
-
-          const hoursToBlock = sanitizeBlockedSlots(bk.fecha, bk.hora, bk.blockedSlots, bk.servicio);
-
-          for (const h of hoursToBlock) {
-            const sId = `${bk.fecha}_${h}`;
-            if (isManualBlock && (unblockedDays.has(bk.fecha) || unblockedSlots.has(sId) || unblockedSlots.has(`${bk.fecha}_${h}`))) {
-              continue;
-            }
-            if (!resMap.has(sId)) {
-              resMap.set(sId, {
-                id: sId,
-                fecha: bk.fecha,
-                hora: h,
-                isBlocked: isManualBlock
-              });
-            }
-          }
-        }
-      } catch (err) {
-        console.warn('Silent warning parsing active bookings for extra blocked slots:', err);
-      }
-
-      // Only purge manual-block (`isBlocked === true`) entries matching unblock overrides — never wipe real client bookings
-      for (const [k, slot] of Array.from(resMap.entries())) {
-        if (!slot.isBlocked) continue;
-        if (unblockedSlots.has(k) || unblockedDays.has(slot.fecha)) {
-          resMap.delete(k);
-        }
-      }
-
-      const resList = Array.from(resMap.values());
-      setLocalCache('lys_cache_taken_slots', resList);
-      return resList;
-    } catch (e) {
-      console.warn("Firestore getPublicTakenSlots error/timeout, using local cache:", e);
-      let todayStr = new Date().toISOString().split('T')[0];
-      const localTaken = getLocalCache<TakenSlot[]>('lys_cache_taken_slots', []);
-      return localTaken.filter(ts => {
-        if (ts.fecha < todayStr) return false;
-        if (ts.isBlocked && (unblockedDays.has(ts.fecha) || unblockedSlots.has(ts.id) || unblockedSlots.has(`${ts.fecha}_${ts.hora}`))) {
-          return false;
-        }
-        return true;
-      });
+          day: '2-digit',
+        }).format(new Date());
+      } catch {}
     }
+
+    let endDateStr = toDate;
+    if (!endDateStr) {
+      const [y, m, d] = todayStr.split('-').map(Number);
+      const endDt = new Date(y, m - 1, d + 14, 12, 0, 0);
+      endDateStr = `${endDt.getFullYear()}-${String(endDt.getMonth() + 1).padStart(2, '0')}-${String(endDt.getDate()).padStart(2, '0')}`;
+    }
+
+    const resMap = new Map<string, TakenSlot>();
+    const overrides = await syncScheduleOverrides().catch(() => ({
+      unblockedDays: new Set<string>(),
+      unblockedSlots: new Set<string>(),
+    }));
+    const { unblockedDays, unblockedSlots } = overrides;
+
+    let anySourceSucceeded = false;
+
+    // Run independent bounded queries in parallel (avoid Render cold start on static host)
+    const serverPromise = isStaticHost()
+      ? Promise.resolve(null)
+      : safeFetchApi(
+          `/api/taken_slots?from=${encodeURIComponent(todayStr)}&to=${encodeURIComponent(endDateStr)}`,
+          undefined,
+          4000
+        )
+          .then(async (res) => {
+            if (!res || !res.ok) return null;
+            const list = await res.json();
+            return Array.isArray(list) ? (list as TakenSlot[]) : null;
+          })
+          .catch(() => null);
+
+    const firestorePromise = withTimeout(
+      getDocs(
+        query(
+          collection(db, colPath),
+          where('fecha', '>=', todayStr),
+          where('fecha', '<=', endDateStr)
+        )
+      ),
+      4500
+    )
+      .then((snap) => {
+        const list: TakenSlot[] = [];
+        snap.forEach((docSnap) => {
+          const data = docSnap.data() as TakenSlot;
+          if (data && data.id) list.push(data);
+        });
+        return list;
+      })
+      .catch(() => null);
+
+    const [serverSlots, cloudSlots] = await Promise.all([serverPromise, firestorePromise]);
+
+    const ingest = (slots: TakenSlot[] | null) => {
+      if (!slots) return;
+      anySourceSucceeded = true;
+      for (const s of slots) {
+        if (!s || !s.id || s.fecha < todayStr || s.fecha > endDateStr) continue;
+        const suppressedByOverride =
+          Boolean(s.isBlocked) &&
+          (unblockedDays.has(s.fecha) || unblockedSlots.has(s.id) || unblockedSlots.has(`${s.fecha}_${s.hora}`));
+        if (!suppressedByOverride) {
+          resMap.set(s.id, s);
+        }
+      }
+    };
+
+    ingest(serverSlots);
+    ingest(cloudSlots);
+
+    if (!anySourceSucceeded) {
+      throw new Error('No pudimos consultar la agenda en tiempo real.');
+    }
+
+    // Only purge manual-block (`isBlocked === true`) entries matching unblock overrides
+    for (const [k, slot] of Array.from(resMap.entries())) {
+      if (!slot.isBlocked) continue;
+      if (unblockedSlots.has(k) || unblockedDays.has(slot.fecha)) {
+        resMap.delete(k);
+      }
+    }
+
+    const resList = Array.from(resMap.values());
+    setLocalCache('lys_cache_taken_slots', resList);
+    return resList;
   },
 
   // ------------------ 3. CAJA (MOVEMENTS) ------------------
@@ -1419,8 +1774,8 @@ export const firestoreService = {
       1500
     ).catch(() => null);
 
-    // 2. Fetch bundled static movements (/movements.json) and server movements (/api/movements)
-    const staticMovements: Movement[] = Array.isArray(bundledMovementsJson) ? [...(bundledMovementsJson as Movement[])] : [];
+    // 2. Fetch static movements (/movements.json) lazily at runtime (not bundled in client JS)
+    const staticMovements: Movement[] = [];
     const fetchStaticJson = fetch('/movements.json', { signal: AbortSignal.timeout(1200) })
       .then(async res => {
         if (res.ok) {
@@ -1651,45 +2006,20 @@ export const firestoreService = {
         return initialServices;
       }
 
-      const list: CatalogService[] = [];
-      const toMigrate: CatalogService[] = [];
+      const rawList: CatalogService[] = [];
       snap.forEach(d => {
         const item = d.data() as CatalogService;
-        const staticMatch = SERVICES.find(s => s.id === item.id);
+        const docId = item.id || d.id;
+        const staticMatch = SERVICES.find(s => s.id === docId);
         const normalized: CatalogService = {
           ...item,
+          id: docId,
           duration: item.duration || staticMatch?.duration || 60
         };
-
-        // Migración única de precios vigentes (Exterior +$5.000 -> 20k/25k/35k, Cuero -> 30k)
-        if (
-          normalized.id === 'lavado_exterior' &&
-          (normalized.basePrice === 15000 || normalized.prices?.auto === 15000)
-        ) {
-          normalized.basePrice = 20000;
-          normalized.prices = { auto: 20000, suv: 25000, pickup: 35000 };
-          toMigrate.push(normalized);
-        } else if (
-          normalized.id === 'tapizados_cuero' &&
-          (normalized.basePrice === 15000 || normalized.prices?.auto === 15000)
-        ) {
-          normalized.basePrice = 30000;
-          normalized.prices = { auto: 30000, suv: 30000, pickup: 30000 };
-          toMigrate.push(normalized);
-        }
-
-        list.push(normalized);
+        rawList.push(normalized);
       });
 
-      if (toMigrate.length > 0) {
-        toMigrate.forEach(srv => {
-          setDoc(doc(db, colPath, srv.id), {
-            ...srv,
-            isFeatured: srv.isFeatured ?? false
-          }, { merge: true }).catch(() => null);
-        });
-      }
-
+      const list = normalizeCatalogServices(rawList);
       setLocalCache('lys_cache_services', list);
       return list;
     } catch (e) {
@@ -1703,37 +2033,55 @@ export const firestoreService = {
         isFeatured: s.isFeatured ?? false,
         isHidden: (s as any).isHidden ?? false,
         basePrice: s.basePrice || 20000,
-        prices: s.prices || { auto: 20000, suv: 25000, pickup: 35000 },
+        prices: s.prices || { auto: 20000, suv: 25000, pickup: 30000 },
         duration: s.duration || 60
       })));
-      return cached.map(item => {
-        if (item.id === 'lavado_exterior' && (item.basePrice === 15000 || item.prices?.auto === 15000)) {
-          return { ...item, basePrice: 20000, prices: { auto: 20000, suv: 25000, pickup: 35000 } };
-        }
-        if (item.id === 'tapizados_cuero' && (item.basePrice === 15000 || item.prices?.auto === 15000)) {
-          return { ...item, basePrice: 30000, prices: { auto: 30000, suv: 30000, pickup: 30000 } };
-        }
-        return item;
-      });
+      return normalizeCatalogServices(cached);
     }
   },
 
   async saveService(service: CatalogService): Promise<void> {
     const colPath = 'services';
+    const cleanPayload: CatalogService = {
+      id: service.id,
+      name: service.name,
+      label: service.label || '',
+      description: service.description || '',
+      features: Array.isArray(service.features) ? service.features : [],
+      isFeatured: Boolean(service.isFeatured),
+      ...(service.isHidden ? { isHidden: true } : {}),
+      basePrice: Number(service.basePrice) || 0,
+      prices: {
+        auto: Number(service.prices?.auto ?? service.basePrice) || 0,
+        suv: Number(service.prices?.suv ?? service.basePrice) || 0,
+        pickup: Number(service.prices?.pickup ?? service.basePrice) || 0,
+      },
+      duration: Math.max(15, Math.round(Number(service.duration) || 60)),
+    };
 
-    // Save locally
+    // Save locally immediately
     const localServices = getLocalCache<CatalogService[]>('lys_cache_services', []);
-    const filtered = localServices.filter(s => s.id !== service.id);
-    filtered.push(service);
+    const filtered = normalizeCatalogServices([
+      ...localServices.filter(s => s.id !== cleanPayload.id),
+      cleanPayload,
+    ]);
     setLocalCache('lys_cache_services', filtered);
 
     try {
-      await withTimeout(setDoc(doc(db, colPath, service.id), {
-        ...service,
-        isFeatured: service.isFeatured ?? false
-      }), 2500);
-    } catch (e) {
-      handleFirestoreError(e, OperationType.WRITE, `${colPath}/${service.id}`);
+      await withTimeout(setDoc(doc(db, colPath, cleanPayload.id), cleanPayload, { merge: true }), 8000);
+      if (typeof window !== 'undefined') {
+        window.dispatchEvent(new CustomEvent('lys_catalog_updated'));
+      }
+    } catch (e: any) {
+      handleFirestoreError(e, OperationType.WRITE, `${colPath}/${cleanPayload.id}`);
+      const isPerm =
+        e?.code === 'permission-denied' ||
+        String(e?.message || '').toLowerCase().includes('permission');
+      throw new Error(
+        isPerm
+          ? `Falta conectar tu cuenta Google Admin para guardar "${cleanPayload.name}" en la nube. Tocá "Conectar con Google" arriba.`
+          : `No se pudo guardar "${cleanPayload.name}" en la nube (${e?.message || 'error de conexión'}).`
+      );
     }
   },
 
@@ -2375,8 +2723,8 @@ export const firestoreService = {
   },
 
   async getArcaFacturas(): Promise<ArcaFacturaRecord[]> {
-    // 1. Fetch bundled static facturas (/facturas_arca.json)
-    const staticFacturas: ArcaFacturaRecord[] = Array.isArray(bundledFacturasJson) ? [...(bundledFacturasJson as ArcaFacturaRecord[])] : [];
+    // 1. Fetch static facturas (/facturas_arca.json) lazily at runtime (not bundled in client JS)
+    const staticFacturas: ArcaFacturaRecord[] = [];
     const fetchStatic = fetch('/facturas_arca.json', { signal: AbortSignal.timeout(1200) })
       .then(async res => {
         if (res.ok) {
@@ -2631,5 +2979,71 @@ export const firestoreService = {
       }
     }
     return count;
+  },
+
+  // ==========================================
+  // MANTENIMIENTOS & FLOTAS (Admin)
+  // Stored in settings/maintenance_clients (already permitted by live Firestore rules)
+  // ==========================================
+  async getMaintenanceClients(): Promise<import('../types.ts').MaintenanceClient[]> {
+    const cached = getLocalCache<import('../types.ts').MaintenanceClient[]>('lys_maintenance_clients_v1', []);
+    try {
+      const ref = doc(db, 'settings', 'maintenance_clients');
+      const snap = await withTimeout(getDoc(ref), 4000);
+      if (snap.exists() && Array.isArray(snap.data()?.clients)) {
+        const remote = snap.data().clients as import('../types.ts').MaintenanceClient[];
+        setLocalCache('lys_maintenance_clients_v1', remote);
+        return remote;
+      }
+      return cached;
+    } catch (e) {
+      console.warn('getMaintenanceClients fallback to cache:', e);
+      return cached;
+    }
+  },
+
+  async saveMaintenanceClients(
+    clients: import('../types.ts').MaintenanceClient[]
+  ): Promise<{ savedToCloud: boolean; error?: string }> {
+    const cleanClients = JSON.parse(JSON.stringify(clients));
+    setLocalCache('lys_maintenance_clients_v1', cleanClients);
+    try {
+      const ref = doc(db, 'settings', 'maintenance_clients');
+      await withTimeout(
+        setDoc(ref, {
+          clients: cleanClients,
+          updatedAt: new Date().toISOString(),
+        }),
+        5000
+      );
+      return { savedToCloud: true };
+    } catch (e: any) {
+      console.warn('saveMaintenanceClients cloud sync warning:', e);
+      return { savedToCloud: false, error: e?.message || 'Error al guardar en la nube' };
+    }
+  },
+
+  subscribeMaintenanceClients(
+    callback: (clients: import('../types.ts').MaintenanceClient[]) => void
+  ): () => void {
+    try {
+      const ref = doc(db, 'settings', 'maintenance_clients');
+      return onSnapshot(
+        ref,
+        (snap) => {
+          if (snap.exists() && Array.isArray(snap.data()?.clients)) {
+            const remote = snap.data().clients as import('../types.ts').MaintenanceClient[];
+            setLocalCache('lys_maintenance_clients_v1', remote);
+            callback(remote);
+          }
+        },
+        (err) => {
+          console.warn('subscribeMaintenanceClients notice:', err);
+        }
+      );
+    } catch {
+      return () => {};
+    }
   }
 };
+

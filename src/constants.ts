@@ -21,7 +21,7 @@ export const SERVICES: Service[] = [
     prices: {
       auto: 20000,
       suv: 25000,
-      pickup: 35000
+      pickup: 30000
     },
     duration: 60
   },
@@ -37,10 +37,10 @@ export const SERVICES: Service[] = [
       'Acondicionador sin silicona',
       'Vidrios sin marcas'
     ],
-    basePrice: 20000,
+    basePrice: 25000,
     prices: {
-      auto: 20000,
-      suv: 25000,
+      auto: 25000,
+      suv: 30000,
       pickup: 30000
     },
     duration: 60
@@ -56,10 +56,10 @@ export const SERVICES: Service[] = [
       'Remoción de hollín',
       'Cuidado del pegamento'
     ],
-    basePrice: 10000,
+    basePrice: 15000,
     prices: {
-      auto: 10000,
-      suv: 12000,
+      auto: 15000,
+      suv: 15000,
       pickup: 15000
     },
     duration: 45
@@ -75,11 +75,11 @@ export const SERVICES: Service[] = [
       'Desinfección de ácaros',
       'Neutralizador de olores'
     ],
-    basePrice: 40000,
+    basePrice: 60000,
     prices: {
-      auto: 40000,
-      suv: 45000,
-      pickup: 50000
+      auto: 60000,
+      suv: 60000,
+      pickup: 60000
     },
     duration: 180
   },
@@ -113,10 +113,10 @@ export const SERVICES: Service[] = [
       'Elimina sarro y lluvia ácida',
       'Visibilidad segura'
     ],
-    basePrice: 10000,
+    basePrice: 15000,
     prices: {
-      auto: 10000,
-      suv: 12000,
+      auto: 15000,
+      suv: 15000,
       pickup: 15000
     },
     duration: 30,
@@ -132,17 +132,17 @@ export const VEHICLES = [
 
 export const BASE_PRICES: Record<string, number> = {
   lavado_exterior: 20000,
-  detallado_interior: 20000,
-  limpieza_techo: 10000,
-  tapizados_tela: 40000,
+  detallado_interior: 25000,
+  limpieza_techo: 15000,
+  tapizados_tela: 60000,
   tapizados_cuero: 30000,
-  tratamiento_vidrios: 10000
+  tratamiento_vidrios: 15000
 };
 
 export const TYPE_EXTRA: Record<string, number> = {
   auto: 0,
   suv: 5000,
-  pickup: 15000
+  pickup: 10000
 };
 
 export interface AbonoPlan {
@@ -157,7 +157,7 @@ export interface AbonoPlan {
 export const ABONO_MENSUAL: Record<'auto' | 'suv' | 'pickup', AbonoPlan> = {
   auto: {
     name: 'Auto / Sedán',
-    price: 55000,
+    price: 60000,
     icon: '🚗',
     examples: 'Cronos, Gol, 208, Corolla, Etios, Focus',
     features: [
@@ -171,7 +171,7 @@ export const ABONO_MENSUAL: Record<'auto' | 'suv' | 'pickup', AbonoPlan> = {
   },
   suv: {
     name: 'SUV / Utilitario',
-    price: 65000,
+    price: 70000,
     icon: '🚙',
     examples: 'Taos, Tracker, Duster, EcoSport, Kangoo, T-Cross',
     features: [
@@ -185,7 +185,7 @@ export const ABONO_MENSUAL: Record<'auto' | 'suv' | 'pickup', AbonoPlan> = {
   },
   pickup: {
     name: 'Pick-up / Camioneta',
-    price: 75000,
+    price: 80000,
     icon: '🛻',
     examples: 'Hilux, Amarok, Ranger, RAM, Toro, Frontier',
     features: [

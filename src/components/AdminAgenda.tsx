@@ -643,13 +643,23 @@ export default function AdminAgenda({
     setActionError(null);
 
     try {
+      const domCfg = await firestoreService.getDomicilioConfig().catch(() => null);
+      const bufferMins =
+        mbModalidad === 'domicilio' && typeof domCfg?.bufferMinutes === 'number'
+          ? Math.max(0, domCfg.bufferMinutes)
+          : 0;
+      const viatico =
+        mbModalidad === 'domicilio' && typeof domCfg?.extraPrice === 'number'
+          ? Math.max(0, domCfg.extraPrice)
+          : 0;
       const durationMins = parseFloat(mbDurationHours) * 60;
-      const blocked = calculateBlockedSlotsForStart(mbTime, durationMins, mbDate);
+      const blocked = calculateBlockedSlotsForStart(mbTime, durationMins, mbDate, bufferMins);
       const vehicleObj = dbVehicles.find(v => v.id === mbVehicle) || VEHICLES.find(v => v.id === mbVehicle);
       const vehicleName = vehicleObj?.name || 'Auto';
       
       const bookingId = `manual_${Date.now()}_${Math.floor(Math.random() * 1000)}`;
-      const priceText = mbPrice ? ` – $${Number(mbPrice).toLocaleString('es-AR')}` : '';
+      const parsedPrice = mbPrice ? Math.max(0, Math.round(Number(mbPrice))) : undefined;
+      const priceText = parsedPrice ? ` – $${parsedPrice.toLocaleString('es-AR')}` : '';
 
       const newBooking: Booking = {
         id: bookingId,
@@ -665,7 +675,8 @@ export default function AdminAgenda({
         estado: 'confirmado',
         blockedSlots: blocked,
         modalidad: mbModalidad,
-        recargoDomicilio: mbModalidad === 'domicilio' ? 5000 : 0
+        recargoDomicilio: viatico,
+        ...(typeof parsedPrice === 'number' ? { precioTotal: parsedPrice } : {}),
       };
 
       await firestoreService.createBooking(newBooking, false);

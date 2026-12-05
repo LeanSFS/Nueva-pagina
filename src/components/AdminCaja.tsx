@@ -35,9 +35,11 @@ import {
   Send,
   ExternalLink,
   Receipt,
-  Bell
+  Bell,
+  Repeat
 } from 'lucide-react';
 import AdminAgenda from './AdminAgenda.tsx';
+import AdminMantenimientos from './AdminMantenimientos.tsx';
 import AdminRendimientos from './AdminRendimientos.tsx';
 import AdminMetrics from './AdminMetrics.tsx';
 import AdminArcaFacturacion from './AdminArcaFacturacion.tsx';
@@ -45,6 +47,7 @@ import AdminNotificationsModal from './AdminNotificationsModal.tsx';
 import { firestoreService, Movement, Booking, sanitizeImageUrl, DomicilioConfig, getBackendApiUrl } from '../services/firestoreService.ts';
 import { ArcaConfig, ArcaFacturaRecord } from '../types.ts';
 import { auth } from '../services/firebase.ts';
+import { invalidateCatalogCache } from '../services/catalogCache.ts';
 import { SERVICES } from '../constants.ts';
 import { signInWithPopup, signInWithRedirect, getRedirectResult, GoogleAuthProvider, signOut, User as FirebaseUser } from 'firebase/auth';
 
@@ -124,10 +127,10 @@ export default function AdminCaja({
     }
   };
 
-  const [activeTab, setActiveTab] = useState<'agenda' | 'caja' | 'facturacion' | 'stats' | 'metrics' | 'catalog' | 'gallery'>(() => {
+  const [activeTab, setActiveTab] = useState<'agenda' | 'mantenimientos' | 'caja' | 'facturacion' | 'stats' | 'metrics' | 'catalog' | 'gallery'>(() => {
     if (typeof window !== 'undefined') {
       const tabParam = new URLSearchParams(window.location.search).get('tab');
-      if (tabParam === 'agenda' || tabParam === 'caja' || tabParam === 'facturacion' || tabParam === 'stats' || tabParam === 'metrics' || tabParam === 'catalog' || tabParam === 'gallery') {
+      if (tabParam === 'agenda' || tabParam === 'mantenimientos' || tabParam === 'caja' || tabParam === 'facturacion' || tabParam === 'stats' || tabParam === 'metrics' || tabParam === 'catalog' || tabParam === 'gallery') {
         return tabParam;
       }
     }
@@ -866,7 +869,7 @@ ${factura.qrUrl ? `🔗 Validar en ARCA/AFIP: ${factura.qrUrl}` : ''}
   const [domicilioConfig, setDomicilioConfig] = useState<DomicilioConfig>({
     enabled: true,
     extraPrice: 5000,
-    bufferMinutes: 45,
+    bufferMinutes: 0,
     city: 'Cipolletti',
     whatsappHelpPhone: '2995760611'
   });
@@ -1116,11 +1119,18 @@ ${factura.qrUrl ? `🔗 Validar en ARCA/AFIP: ${factura.qrUrl}` : ''}
       for (const veh of dbVehicles) {
         await firestoreService.saveVehicle(veh);
       }
-      await firestoreService.saveDomicilioConfig(domicilioConfig);
+      await firestoreService.saveDomicilioConfig({ ...domicilioConfig, bufferMinutes: 0 });
+      invalidateCatalogCache();
+      if (typeof window !== 'undefined') {
+        window.dispatchEvent(new CustomEvent('lys_catalog_updated'));
+      }
       setCatalogSuccess(true);
+      addToast('success', '✅ Precios y catálogo guardados en la nube.');
       setTimeout(() => setCatalogSuccess(false), 3000);
     } catch (e: any) {
-      setError(e.message || 'Error al guardar catálogo');
+      const msg = e?.message || 'Error al guardar catálogo';
+      setError(msg);
+      addToast('error', msg);
     } finally {
       setSavingCatalog(false);
     }
@@ -1140,7 +1150,7 @@ ${factura.qrUrl ? `🔗 Validar en ARCA/AFIP: ${factura.qrUrl}` : ''}
         id: photoId,
         url: sanitizedUrl,
         title: newPhoto.title || 'Trabajo Realizado',
-        description: newPhoto.description || 'Resultado profesional en nuestro taller.',
+        description: newPhoto.description || 'Resultado profesional de LyS Lavados.',
         createdAt: new Date().toISOString()
       };
       await firestoreService.addGalleryPhoto(payload);
@@ -1282,7 +1292,7 @@ ${factura.qrUrl ? `🔗 Validar en ARCA/AFIP: ${factura.qrUrl}` : ''}
           {/* Password Login Option */}
           <form onSubmit={handleUnlockWithPassword} className="space-y-3 bg-slate-950/80 p-4 rounded-2xl border border-white/5">
             <label className="text-[10px] font-black uppercase tracking-widest text-emerald-400 block flex items-center justify-between">
-              <span>Ingresar con Contraseña del Taller</span>
+              <span>Ingresar con Contraseña de Administrador</span>
             </label>
             <div className="relative">
               <input
@@ -1292,7 +1302,7 @@ ${factura.qrUrl ? `🔗 Validar en ARCA/AFIP: ${factura.qrUrl}` : ''}
                   setLockedPassword(e.target.value);
                   if (lockedPasswordError) setLockedPasswordError(false);
                 }}
-                placeholder="Contraseña del taller..."
+                placeholder="Contraseña de administrador..."
                 className={`w-full bg-zinc-900 border ${lockedPasswordError ? 'border-rose-500' : 'border-white/10'} rounded-xl py-3 pl-4 pr-10 text-sm text-white focus:outline-none focus:border-emerald-500`}
               />
               <button
@@ -1411,7 +1421,7 @@ ${factura.qrUrl ? `🔗 Validar en ARCA/AFIP: ${factura.qrUrl}` : ''}
             <div className="hidden sm:block text-zinc-700 font-black">|</div>
             <div className="flex items-center gap-2 bg-emerald-500/10 border border-emerald-500/20 px-3 py-1 rounded-full select-none text-[10px] font-black uppercase tracking-widest text-emerald-400">
               <ShieldCheck className="w-3.5 h-3.5 animate-pulse" />
-              <span>{currentUser ? 'Google Admin' : 'Sesión Activa (Taller)'}</span>
+              <span>{currentUser ? 'Google Admin' : 'Sesión Activa (Local)'}</span>
               {currentUser?.email && (
                 <span className="hidden lg:inline text-zinc-400 font-normal">({currentUser.email})</span>
               )}
@@ -1471,6 +1481,17 @@ ${factura.qrUrl ? `🔗 Validar en ARCA/AFIP: ${factura.qrUrl}` : ''}
           >
             <LayoutDashboard className="w-4 h-4 shrink-0" />
             <span>Agenda</span>
+          </button>
+
+          {/* 2. Mantenimientos */}
+          <button 
+            onClick={() => setActiveTab('mantenimientos')}
+            className={`flex-1 min-w-[130px] sm:min-w-0 flex items-center justify-center gap-2 px-3 sm:px-4 py-2.5 rounded-xl text-xs font-black uppercase tracking-wider transition-all whitespace-nowrap cursor-pointer ${
+              activeTab === 'mantenimientos' ? 'bg-emerald-500 text-slate-950 font-black shadow-lg shadow-emerald-500/20' : 'text-zinc-400 hover:text-white hover:bg-white/5'
+            }`}
+          >
+            <Repeat className="w-4 h-4 shrink-0" />
+            <span>Mantenimientos</span>
           </button>
 
           {/* 2. Caja */}
@@ -1549,6 +1570,8 @@ ${factura.qrUrl ? `🔗 Validar en ARCA/AFIP: ${factura.qrUrl}` : ''}
             onLoginGoogle={loginWithGoogle}
             onRefreshParent={fetchBookings}
           />
+        ) : activeTab === 'mantenimientos' ? (
+          <AdminMantenimientos onRefreshCaja={fetchRows} />
         ) : activeTab === 'facturacion' ? (
           <AdminArcaFacturacion 
             movements={allMovements} 
@@ -1769,7 +1792,7 @@ ${factura.qrUrl ? `🔗 Validar en ARCA/AFIP: ${factura.qrUrl}` : ''}
                 </button>
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
                 {/* Recargo por traslado */}
                 <div className="bg-zinc-900/90 border border-white/10 rounded-2xl p-4 space-y-2">
                   <label className="text-[10px] font-black uppercase tracking-widest text-zinc-400 block">
@@ -1780,27 +1803,11 @@ ${factura.qrUrl ? `🔗 Validar en ARCA/AFIP: ${factura.qrUrl}` : ''}
                     <input
                       type="number"
                       value={domicilioConfig.extraPrice}
-                      onChange={e => setDomicilioConfig(prev => ({ ...prev, extraPrice: Number(e.target.value) || 0 }))}
+                      onChange={e => setDomicilioConfig(prev => ({ ...prev, extraPrice: Number(e.target.value) || 0, bufferMinutes: 0 }))}
                       className="w-full bg-zinc-950 border border-white/10 focus:border-purple-500 rounded-xl py-2 pl-7 pr-3 text-sm text-purple-300 font-bold font-mono outline-none"
                     />
                   </div>
-                  <p className="text-[10px] text-zinc-500">Monto fijo que se suma al valor del servicio</p>
-                </div>
-
-                {/* Margen de viaje / armado */}
-                <div className="bg-zinc-900/90 border border-white/10 rounded-2xl p-4 space-y-2">
-                  <label className="text-[10px] font-black uppercase tracking-widest text-zinc-400 block">
-                    Margen Logístico (Minutos)
-                  </label>
-                  <div className="relative">
-                    <input
-                      type="number"
-                      value={domicilioConfig.bufferMinutes}
-                      onChange={e => setDomicilioConfig(prev => ({ ...prev, bufferMinutes: Number(e.target.value) || 0 }))}
-                      className="w-full bg-zinc-950 border border-white/10 focus:border-purple-500 rounded-xl py-2 px-3 text-sm text-white font-bold font-mono outline-none"
-                    />
-                  </div>
-                  <p className="text-[10px] text-zinc-500">Tiempo extra bloqueado para viaje y armado (ej: 45 min)</p>
+                  <p className="text-[10px] text-zinc-500">Monto fijo que se suma al valor del servicio (sin margen extra de tiempo)</p>
                 </div>
 
                 {/* Zona de cobertura */}
@@ -1833,7 +1840,43 @@ ${factura.qrUrl ? `🔗 Validar en ARCA/AFIP: ${factura.qrUrl}` : ''}
               </div>
             </div>
 
-            <div className="flex justify-end pt-6 border-t border-white/[0.05]">
+            {!currentUser && (
+              <div className="p-4 rounded-2xl bg-amber-500/10 border border-amber-500/30 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <p className="text-xs text-amber-200">
+                  <strong>Importante:</strong> Para que los cambios de precios se guarden en la nube de Firestore, conectá tu cuenta de Google Admin.
+                </p>
+                <button
+                  type="button"
+                  onClick={loginWithGoogle}
+                  disabled={submittingGoogleAuth}
+                  className="px-4 py-2 rounded-xl bg-amber-400 hover:bg-amber-300 text-zinc-950 font-black text-xs uppercase tracking-wider shrink-0 cursor-pointer"
+                >
+                  {submittingGoogleAuth ? 'Conectando...' : 'Conectar con Google'}
+                </button>
+              </div>
+            )}
+
+            <div className="flex flex-wrap items-center justify-end gap-3 pt-6 border-t border-white/[0.05]">
+              <button
+                type="button"
+                onClick={() => {
+                  setDbServices((prev) =>
+                    prev.map((srv) => {
+                      const updated = SERVICES.find((s) => s.id === srv.id);
+                      if (!updated) return srv;
+                      return {
+                        ...srv,
+                        basePrice: updated.basePrice,
+                        prices: { ...(updated.prices || { auto: updated.basePrice, suv: updated.basePrice, pickup: updated.basePrice }) },
+                      };
+                    })
+                  );
+                  addToast('info', 'Lista nueva cargada. Ahora tocá "Guardar cambios en la nube".');
+                }}
+                className="bg-zinc-800 hover:bg-zinc-700 text-zinc-200 border border-white/10 px-5 py-3.5 rounded-2xl font-display font-bold text-xs uppercase tracking-wider transition-all cursor-pointer"
+              >
+                Cargar precios nuevos
+              </button>
               <button 
                 onClick={handleSaveCatalog}
                 className="bg-emerald-500 text-night px-8 py-3.5 rounded-2xl font-display font-black italic text-sm hover:bg-emerald-400 transition-all flex items-center gap-3 shadow-[0_0_30px_rgba(16,185,129,0.3)] disabled:opacity-50 font-black cursor-pointer"

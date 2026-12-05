@@ -1,1168 +1,979 @@
-import React, { useState, useEffect, useMemo, useCallback } from 'react';
-import { 
-  Zap, 
-  Car, 
-  Truck, 
-  ShieldCheck, 
-  Calendar, 
-  Clock, 
-  User, 
-  Phone, 
-  MapPin, 
-  CheckCircle2, 
-  ArrowRight, 
-  ArrowLeft, 
-  Sparkles, 
-  AlertTriangle, 
-  MessageCircle,
-  ExternalLink,
-  ChevronRight,
-  HelpCircle,
-  Clock3,
+/**
+ * @license
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
+import {
+  Home,
+  MapPin,
   Check,
-  Navigation as MapIcon
+  Clock,
+  ArrowLeft,
+  ArrowRight,
+  AlertCircle,
+  Loader2,
+  Sparkles,
+  CheckCircle2,
+  ChevronDown,
+  X,
 } from 'lucide-react';
-import { VehicleType, ServiceKey } from '../types.ts';
-import { SERVICES, VEHICLES } from '../constants.ts';
-import { 
-  firestoreService, 
-  CatalogService, 
-  CatalogVehicle,
-  DomicilioConfig,
-  getOfferedBlocksForDate,
-  getNextBlockInSameShift,
-  calculateBlockedSlotsForStart
-} from '../services/firestoreService.ts';
-import { 
-  fetchSlots, 
-  createBooking,
-  TimeSlot, 
-  getArgentinaDate 
-} from '../services/availabilityService.ts';
-import { telegramService } from '../services/telegramService.ts';
-import { metricsService } from '../services/metricsService.ts';
+import { VehicleType } from '../types.ts';
+import {
+  AvailabilitySnapshot,
+  BookingModality,
+  BookingReceipt,
+  CatalogSnapshot,
+  TALLER_SHORT_ADDRESS,
+  buildBookingReceipt,
+  calculateBookingDurationMinutes,
+  calculateBookingPricing,
+  computeCalendarDaysFromSnapshot,
+  computeRequiredBlockedSlots,
+  formatARS,
+  formatDuration,
+  generateIdempotencyKey,
+  getInitialCatalogSync,
+  getServicePriceForVehicle,
+  resolveDomicilioBufferMinutes,
+  resolveDomicilioViatico,
+} from '../services/bookingEngine.ts';
+import { SlotCalendarPicker } from './SlotCalendarPicker.tsx';
+import { BookingReceiptCard } from './BookingReceiptCard.tsx';
 
 interface TurnoExpressProps {
-  onBackToHome: () => void;
-  onGoToAbono?: () => void;
-  dbServices?: CatalogService[];
-  dbVehicles?: CatalogVehicle[];
+  onBack?: () => void;
 }
 
-export default function TurnoExpress({ 
-  onBackToHome, 
-  onGoToAbono,
-  dbServices = [], 
-  dbVehicles = [] 
-}: TurnoExpressProps) {
-  // 1. Vehicle & Services state
-  const [vehicle, setVehicle] = useState<VehicleType>('auto');
-  const [selectedServices, setSelectedServices] = useState<string[]>(['lavado_exterior']);
+const DRAFT_KEY = 'lys_express_draft_v2';
 
-  // Modality state (Taller vs A Domicilio)
-  const [bookingModalidad, setBookingModalidad] = useState<'taller' | 'domicilio'>('taller');
-  const [domicilioDireccion, setDomicilioDireccion] = useState('');
-  const [domicilioEntreCalles, setDomicilioEntreCalles] = useState('');
-  const [domicilioRequisitosConfirmed, setDomicilioRequisitosConfirmed] = useState(false);
-  const [domicilioConfig, setDomicilioConfig] = useState<DomicilioConfig>({
-    enabled: true,
-    extraPrice: 5000,
-    zonesDescription: 'Solamente Cipolletti',
-    whatsappHelpPhone: '2995760611',
-    whatsappHelpMessage: 'Hola Leandro, quisiera consultar si podés realizar un servicio a domicilio en mi zona.'
+interface ExpressDraft {
+  modalidad: BookingModality;
+  vehicle: VehicleType;
+  selectedServices: string[];
+  selectedDateStr: string;
+  selectedTime: string | null;
+  clientName: string;
+  clientPhone: string;
+  domicilioAddress: string;
+  domicilioNotes: string;
+  domicilioHasWaterAndPower: boolean;
+  tallerLocationConfirmed: boolean;
+}
+
+function readInitialModalityFromUrl(): BookingModality | null {
+  if (typeof window === 'undefined') return null;
+  try {
+    const params = new URLSearchParams(window.location.search);
+    const mod = (params.get('modalidad') || '').toLowerCase();
+    if (mod === 'domicilio' || params.get('domicilio') === '1' || window.location.hash.toLowerCase().includes('domicilio')) {
+      return 'domicilio';
+    }
+    if (mod === 'taller') return 'taller';
+  } catch {}
+  return null;
+}
+
+function readDraft(): Partial<ExpressDraft> | null {
+  try {
+    const raw = sessionStorage.getItem(DRAFT_KEY);
+    if (!raw) return null;
+    return JSON.parse(raw) as Partial<ExpressDraft>;
+  } catch {
+    return null;
+  }
+}
+
+export const TurnoExpress: React.FC<TurnoExpressProps> = ({ onBack }) => {
+  const initialCatalog = useMemo(() => getInitialCatalogSync(), []);
+  const [catalog, setCatalog] = useState<CatalogSnapshot>(initialCatalog);
+
+  const urlModality = useMemo(() => readInitialModalityFromUrl(), []);
+  const savedDraft = useMemo(() => readDraft(), []);
+
+  // Modality is chosen FIRST. URL param (?modalidad=domicilio) pre-selects domicilio clearly;
+  // on normal entry, location confirmation always starts false.
+  const [modalidad, setModalidad] = useState<BookingModality>(() => {
+    if (urlModality) return urlModality;
+    if (savedDraft?.modalidad === 'domicilio' || savedDraft?.modalidad === 'taller') {
+      return savedDraft.modalidad;
+    }
+    return initialCatalog.domicilioConfig.enabled ? 'domicilio' : 'taller';
   });
 
-  // Load domicilio config
-  useEffect(() => {
-    firestoreService.getDomicilioConfig().then(cfg => {
-      if (cfg) setDomicilioConfig(cfg);
-    }).catch(err => console.warn('Could not fetch domicilio config in express:', err));
-  }, []);
-  
-  // 2. Availability state
-  const [slotsData, setSlotsData] = useState<TimeSlot[]>([]);
-  const [selectedDateStr, setSelectedDateStr] = useState<string | null>(null);
-  const [selectedTime, setSelectedTime] = useState<string | null>(null);
+  const [vehicle, setVehicle] = useState<VehicleType>(savedDraft?.vehicle || 'auto');
+  const [selectedServices, setSelectedServices] = useState<string[]>(
+    Array.isArray(savedDraft?.selectedServices) && savedDraft!.selectedServices.length > 0
+      ? savedDraft!.selectedServices
+      : ['lavado_exterior', 'detallado_interior']
+  );
+
+  const [selectedDateStr, setSelectedDateStr] = useState<string>(savedDraft?.selectedDateStr || '');
+  const [selectedTime, setSelectedTime] = useState<string | null>(savedDraft?.selectedTime || null);
+
+  const [clientName, setClientName] = useState<string>(savedDraft?.clientName || '');
+  const [clientPhone, setClientPhone] = useState<string>(savedDraft?.clientPhone || '');
+  const [domicilioAddress, setDomicilioAddress] = useState<string>(savedDraft?.domicilioAddress || '');
+  const [domicilioNotes, setDomicilioNotes] = useState<string>(savedDraft?.domicilioNotes || '');
+  const [domicilioHasWaterAndPower, setDomicilioHasWaterAndPower] = useState<boolean>(
+    Boolean(savedDraft?.domicilioHasWaterAndPower)
+  );
+  const [tallerLocationConfirmed, setTallerLocationConfirmed] = useState<boolean>(
+    Boolean(savedDraft?.tallerLocationConfirmed)
+  );
+
+  const [availability, setAvailability] = useState<AvailabilitySnapshot | null>(null);
   const [isLoadingSlots, setIsLoadingSlots] = useState<boolean>(true);
-  
-  // 3. Client info state
-  const [clientName, setClientName] = useState('');
-  const [clientPhone, setClientPhone] = useState('');
-  const [clientConfirmedLocation, setClientConfirmedLocation] = useState(true);
-  
-  // 4. Submission & UI state
-  const [isSubmitting, setIsSubmitting] = useState(false);
-  const [showSuccessModal, setShowSuccessModal] = useState(false);
-  const [copiedLink, setCopiedLink] = useState(false);
-  const [weatherData, setWeatherData] = useState<Record<string, { isRainy: boolean; code: number }>>({});
+  const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
+  const [submitError, setSubmitError] = useState<string | null>(null);
+  const [conflictMessage, setConflictMessage] = useState<string | null>(null);
+  const [receipt, setReceipt] = useState<BookingReceipt | null>(null);
 
-  // Active services list
-  const activeServices = useMemo(() => {
-    const cleanDb = dbServices.filter(s => s.id !== 'Exterior' && s.id !== 'Interior' && s.id !== 'Full');
-    const list = [...cleanDb];
-    SERVICES.forEach(staticSrv => {
-      if (!list.some(item => item.id === staticSrv.id)) {
-        list.push(staticSrv as unknown as CatalogService);
-      }
-    });
-    const visibleList = list.filter(s => !s.isHidden);
-    const order = ['lavado_exterior', 'detallado_interior', 'tapizados_tela', 'tapizados_cuero', 'limpieza_techo', 'tratamiento_vidrios'];
-    return visibleList.sort((a, b) => {
-      const idxA = order.indexOf(a.id);
-      const idxB = order.indexOf(b.id);
-      if (idxA === -1 && idxB === -1) return 0;
-      if (idxA === -1) return 1;
-      if (idxB === -1) return -1;
-      return idxA - idxB;
-    });
-  }, [dbServices]);
+  const idempotencyKeyRef = useRef<string>(generateIdempotencyKey());
+  const calendarSectionRef = useRef<HTMLDivElement | null>(null);
+  const clientDataSectionRef = useRef<HTMLDivElement | null>(null);
 
-  const activeVehicles = useMemo(() => {
-    const list = dbVehicles.length > 0 ? [...dbVehicles] : [...VEHICLES];
-    const order = ['auto', 'suv', 'pickup'];
-    return list.sort((a, b) => {
-      const idxA = order.indexOf(a.id);
-      const idxB = order.indexOf(b.id);
-      if (idxA === -1 && idxB === -1) return 0;
-      if (idxA === -1) return 1;
-      if (idxB === -1) return -1;
-      return idxA - idxB;
-    });
-  }, [dbVehicles]);
-
-  // Load weather
-  useEffect(() => {
-    async function fetchWeather() {
-      try {
-        const res = await fetch('https://api.open-meteo.com/v1/forecast?latitude=-38.9333&longitude=-67.9833&daily=weather_code&timezone=auto');
-        const data = await res.json();
-        if (data && data.daily && data.daily.time) {
-          const map: Record<string, { isRainy: boolean; code: number }> = {};
-          data.daily.time.forEach((time: string, i: number) => {
-            const code = data.daily.weather_code[i];
-            const isRainy = [61, 63, 65, 80, 81, 82, 95, 96, 99].includes(code);
-            map[time] = { isRainy, code };
-          });
-          setWeatherData(map);
-        }
-      } catch (e) {
-        console.log('Unable to fetch weather for express:', e);
-      }
-    }
-    fetchWeather();
+  const resetIdempotencyKey = useCallback(() => {
+    idempotencyKeyRef.current = generateIdempotencyKey();
   }, []);
 
-  // Refresh slots
-  const refreshSlots = useCallback(async () => {
+  // Load live catalog & bounded 15-day availability in parallel AFTER first paint
+  useEffect(() => {
+    let active = true;
+    let unsubAvailability: (() => void) | null = null;
+    setIsLoadingSlots(true);
+
+    Promise.all([
+      import('../services/catalogCache.ts'),
+      import('../services/availabilityService.ts'),
+    ])
+      .then(([catalogMod, availabilityMod]) => {
+        if (!active) return;
+        catalogMod.loadCatalog(false).then((snap) => {
+          if (!active) return;
+          setCatalog(snap);
+          if (!snap.domicilioConfig.enabled && modalidad === 'domicilio') {
+            setModalidad('taller');
+          }
+        });
+        unsubAvailability = availabilityMod.subscribeAvailability(
+          (snap) => {
+            if (!active) return;
+            setAvailability(snap);
+            setIsLoadingSlots(false);
+          },
+          { enablePolling: true, immediateFetch: true }
+        );
+      })
+      .catch(() => {
+        if (active) setIsLoadingSlots(false);
+      });
+
+    const onCatalogUpdated = () => {
+      import('../services/catalogCache.ts')
+        .then((mod) => mod.loadCatalog(true))
+        .then((snap) => {
+          if (active) setCatalog(snap);
+        })
+        .catch(() => null);
+    };
+    window.addEventListener('lys_catalog_updated', onCatalogUpdated);
+
+    return () => {
+      active = false;
+      window.removeEventListener('lys_catalog_updated', onCatalogUpdated);
+      if (unsubAvailability) unsubAvailability();
+    };
+  }, []);
+
+  // Persist draft in sessionStorage so returning from WhatsApp or app switch never loses inputs
+  useEffect(() => {
+    try {
+      const draft: ExpressDraft = {
+        modalidad,
+        vehicle,
+        selectedServices,
+        selectedDateStr,
+        selectedTime,
+        clientName,
+        clientPhone,
+        domicilioAddress,
+        domicilioNotes,
+        domicilioHasWaterAndPower,
+        tallerLocationConfirmed,
+      };
+      sessionStorage.setItem(DRAFT_KEY, JSON.stringify(draft));
+    } catch {}
+  }, [
+    modalidad,
+    vehicle,
+    selectedServices,
+    selectedDateStr,
+    selectedTime,
+    clientName,
+    clientPhone,
+    domicilioAddress,
+    domicilioNotes,
+    domicilioHasWaterAndPower,
+    tallerLocationConfirmed,
+  ]);
+
+  const visibleServices = useMemo(
+    () => catalog.services.filter((s) => !s.isHidden),
+    [catalog.services]
+  );
+
+  const exteriorSrv = useMemo(
+    () => visibleServices.find((s) => s.id === 'lavado_exterior') || null,
+    [visibleServices]
+  );
+  const interiorSrv = useMemo(
+    () => visibleServices.find((s) => s.id === 'detallado_interior') || null,
+    [visibleServices]
+  );
+  const additionalServices = useMemo(
+    () =>
+      visibleServices.filter(
+        (s) => s.id !== 'lavado_exterior' && s.id !== 'detallado_interior'
+      ),
+    [visibleServices]
+  );
+
+  const pricing = useMemo(
+    () =>
+      calculateBookingPricing({
+        selectedServiceIds: selectedServices,
+        vehicle,
+        services: catalog.services,
+        modalidad,
+        domicilioConfig: catalog.domicilioConfig,
+      }),
+    [selectedServices, vehicle, catalog.services, modalidad, catalog.domicilioConfig]
+  );
+
+  const workDurationMinutes = useMemo(
+    () => calculateBookingDurationMinutes(selectedServices, catalog.services),
+    [selectedServices, catalog.services]
+  );
+
+  const calendarDays = useMemo(
+    () =>
+      computeCalendarDaysFromSnapshot({
+        snapshot: availability,
+        workDurationMinutes,
+        modalidad,
+        domicilioConfig: catalog.domicilioConfig,
+      }),
+    [availability, workDurationMinutes, modalidad, catalog.domicilioConfig]
+  );
+
+  // Auto-select first day with available slots when none is chosen
+  useEffect(() => {
+    if (!calendarDays.length) return;
+    const current = calendarDays.find((d) => d.str === selectedDateStr);
+    if (!current || current.slotsCount === 0) {
+      const firstOpen = calendarDays.find((d) => d.slotsCount > 0);
+      if (firstOpen) {
+        setSelectedDateStr(firstOpen.str);
+        setSelectedTime(null);
+      }
+    } else if (selectedTime && !current.slots.includes(selectedTime)) {
+      setSelectedTime(null);
+    }
+  }, [calendarDays, selectedDateStr, selectedTime]);
+
+  const handleModalityChange = useCallback(
+    (next: BookingModality) => {
+      setModalidad(next);
+      setSelectedTime(null);
+      setConflictMessage(null);
+      setSubmitError(null);
+      resetIdempotencyKey();
+    },
+    [resetIdempotencyKey]
+  );
+
+  const handleVehicleSelect = useCallback(
+    (vId: VehicleType) => {
+      setVehicle(vId);
+      setSubmitError(null);
+      resetIdempotencyKey();
+    },
+    [resetIdempotencyKey]
+  );
+
+  const handleToggleService = useCallback(
+    (serviceId: string) => {
+      setSelectedServices((prev) => {
+        const exists = prev.includes(serviceId);
+        let next = exists ? prev.filter((id) => id !== serviceId) : [...prev, serviceId];
+        if (!exists && serviceId === 'tapizados_tela') {
+          next = next.filter((id) => id !== 'tapizados_cuero');
+        } else if (!exists && serviceId === 'tapizados_cuero') {
+          next = next.filter((id) => id !== 'tapizados_tela');
+        }
+        return next;
+      });
+      setSelectedTime(null);
+      setConflictMessage(null);
+      setSubmitError(null);
+      resetIdempotencyKey();
+    },
+    [resetIdempotencyKey]
+  );
+
+  const handleSelectDate = useCallback(
+    (dateIso: string) => {
+      setSelectedDateStr(dateIso);
+      setSelectedTime(null);
+      setConflictMessage(null);
+      setSubmitError(null);
+      resetIdempotencyKey();
+    },
+    [resetIdempotencyKey]
+  );
+
+  const handleSelectTime = useCallback(
+    (time: string) => {
+      setSelectedTime(time);
+      setConflictMessage(null);
+      setSubmitError(null);
+      resetIdempotencyKey();
+    },
+    [resetIdempotencyKey]
+  );
+
+  const handleRetrySlots = useCallback(async () => {
     setIsLoadingSlots(true);
     try {
-      const data = await fetchSlots(true);
-      if (data && data.length > 0) {
-        setSlotsData(data);
-        // Auto select first available day with slots
-        if (!selectedDateStr) {
-          const firstWithSlots = data.find(d => d.slots && d.slots.length > 0);
-          if (firstWithSlots) {
-            setSelectedDateStr(firstWithSlots.fecha);
-          }
-        }
-      }
-    } catch (e) {
-      console.error('Error fetching express slots:', e);
+      const { fetchAvailabilitySnapshot } = await import('../services/availabilityService.ts');
+      await fetchAvailabilitySnapshot(true);
     } finally {
       setIsLoadingSlots(false);
     }
-  }, [selectedDateStr]);
-
-  useEffect(() => {
-    refreshSlots();
-    metricsService.logAction('inicio_reserva');
-  }, [refreshSlots]);
-
-  // Duration & Price Calculations
-  const calculatePrice = (srvIds: string[], vType: VehicleType) => {
-    return srvIds.reduce((total, id) => {
-      const srv = activeServices.find(s => s.id === id);
-      if (!srv) return total;
-      if (srv.prices && srv.prices[vType] !== undefined) {
-        return total + srv.prices[vType];
-      }
-      const base = srv.basePrice || 15000;
-      const extra = vType === 'pickup' ? 15000 : (vType === 'suv' ? 5000 : 0);
-      return total + base + extra;
-    }, 0);
-  };
-
-  const baseServicesPrice = useMemo(() => {
-    return calculatePrice(selectedServices, vehicle);
-  }, [selectedServices, vehicle, activeServices]);
-
-  const currentPrice = useMemo(() => {
-    const extra = bookingModalidad === 'domicilio' ? (domicilioConfig.extraPrice || 5000) : 0;
-    return baseServicesPrice + extra;
-  }, [baseServicesPrice, bookingModalidad, domicilioConfig]);
-
-  const totalDuration = useMemo(() => {
-    if (selectedServices.length === 0) return 60;
-    
-    // Bloques unificados de verano (2hs por bloque):
-    // - Servicios individuales o Pack Full (Exterior + Interior): 1 bloque (hasta 120 min)
-    // - Tapizados de tela o combinaciones > 2hs: 2 bloques consecutivos (4hs)
-    const hasExterior = selectedServices.includes('lavado_exterior') || selectedServices.some(s => s.toLowerCase().includes('exterior'));
-    const hasInterior = selectedServices.includes('detallado_interior') || selectedServices.some(s => s.toLowerCase().includes('interior'));
-    const hasFull = selectedServices.some(s => s.toLowerCase().includes('full') || s.toLowerCase().includes('combo'));
-    const hasTapizadosTela = selectedServices.includes('tapizados_tela') || selectedServices.some(s => s.toLowerCase().includes('tapizados_tela'));
-    
-    if ((hasExterior && hasInterior) || hasFull) {
-      let dur = 120;
-      if (hasTapizadosTela) dur = 240;
-      if (selectedServices.includes('limpieza_techo')) dur += 45;
-      if (selectedServices.includes('tapizados_cuero')) dur += 45;
-      return dur;
-    }
-
-    return selectedServices.reduce((total, sId) => {
-      if (sId === 'tapizados_tela' || sId.toLowerCase().includes('tapizados_tela')) {
-        return total + 180;
-      }
-      const srv = activeServices.find(s => s.id === sId);
-      const defaultDuration = SERVICES.find(st => st.id === sId)?.duration || 60;
-      const srvDur = (srv?.duration && srv.duration <= 60) ? srv.duration : defaultDuration;
-      return total + srvDur;
-    }, 0);
-  }, [selectedServices, activeServices]);
-
-  const formatDurationHours = (mins: number) => {
-    if (!mins || mins <= 0) return '0min';
-    const h = Math.floor(mins / 60);
-    const m = mins % 60;
-    if (h > 0 && m > 0) return `${h}h ${m}min`;
-    if (h > 0) return `${h}h`;
-    return `${m}min`;
-  };
-
-  // Slot validity in Argentina Timezone
-  const isSlotInPast = (fechaStr: string, slotTimeStr: string) => {
-    const now = getArgentinaDate();
-    const [slotYear, slotMonth, slotDay] = fechaStr.split('-').map(Number);
-    const year = now.getFullYear();
-    const month = now.getMonth() + 1;
-    const day = now.getDate();
-    const hour = now.getHours();
-    const minute = now.getMinutes();
-
-    if (slotYear < year) return true;
-    if (slotYear > year) return false;
-    if (slotMonth < month) return true;
-    if (slotMonth > month) return false;
-    if (slotDay < day) return true;
-    if (slotDay > day) return false;
-
-    const [slotHour, slotMinute] = slotTimeStr.split(':').map(Number);
-    if (slotHour < hour) return true;
-    if (slotHour === hour && slotMinute <= minute) return true;
-    return false;
-  };
-
-  const getDayOfferedSlots = useCallback((fechaStr?: string): string[] => {
-    return getOfferedBlocksForDate(fechaStr);
   }, []);
 
-  const getBlockedSlotsList = useCallback((startHour: string, durationMinutes: number, fechaStr?: string) => {
-    return calculateBlockedSlotsForStart(startHour, durationMinutes, fechaStr);
-  }, []);
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (isSubmitting) return;
+    setSubmitError(null);
+    setConflictMessage(null);
 
-  const isStartSlotAvailableForDuration = useCallback((startStr: string, freeSlots: string[], durationMinutes: number, _fechaStr?: string) => {
-    if (!freeSlots.includes(startStr)) return false;
-
-    const blocksNeeded = durationMinutes > 120 ? 2 : 1;
-    if (blocksNeeded === 1) {
-      return true;
+    if (selectedServices.length === 0) {
+      setSubmitError('Elegí al menos un servicio para continuar.');
+      return;
     }
-
-    // Trabajos largos / Tapizados (2 bloques = 4hs) dentro de la misma franja (mañana o tarde)
-    const nextSlot = getNextBlockInSameShift(startStr);
-    if (!nextSlot) return false;
-    return freeSlots.includes(nextSlot);
-  }, []);
-
-  // Filtered available slots & dates
-  const filteredSlotsData = useMemo(() => {
-    return slotsData.map(s => {
-      if (!s) return null;
-      const originalSlots = s.slots || [];
-      const futureSlots = originalSlots.filter(slotTime => !isSlotInPast(s.fecha, slotTime));
-      return {
-        ...s,
-        slots: futureSlots,
-        count: futureSlots.length
-      };
-    }).filter(Boolean) as TimeSlot[];
-  }, [slotsData]);
-
-  const availableDates = useMemo(() => {
-    return filteredSlotsData
-      .filter(s => s && s.fecha && s.fecha.includes('-'))
-      .map(s => {
-        const [y, m, d] = s.fecha.split('-').map(Number);
-        const freeSlots = s.slots || [];
-        const validStartSlotsCount = freeSlots.filter(startStr => 
-          isStartSlotAvailableForDuration(startStr, freeSlots, totalDuration, s.fecha)
-        ).length;
-
-        return {
-          str: s.fecha,
-          date: new Date(y, m - 1, d),
-          slotsCount: validStartSlotsCount
-        };
-      })
-      .filter(d => d.date.getDay() !== 0); // Exclude Sundays
-  }, [filteredSlotsData, totalDuration, isStartSlotAvailableForDuration]);
-
-  const availableTimesForSelectedDate = useMemo(() => {
-    if (!selectedDateStr) return [];
-    const dayData = filteredSlotsData.find(s => s.fecha === selectedDateStr);
-    if (!dayData) return [];
-    const allFreeSlots = dayData.slots || [];
-    return allFreeSlots.filter((startStr: string) => 
-      isStartSlotAvailableForDuration(startStr, allFreeSlots, totalDuration, selectedDateStr)
-    );
-  }, [selectedDateStr, filteredSlotsData, totalDuration, isStartSlotAvailableForDuration]);
-
-  // Handlers
-  const handleToggleService = (serviceId: string) => {
-    let next = [...selectedServices];
-    if (next.includes(serviceId)) {
-      next = next.filter(id => id !== serviceId);
-    } else {
-      if (serviceId === 'tapizados_tela') {
-        next = next.filter(id => id !== 'tapizados_cuero');
-      } else if (serviceId === 'tapizados_cuero') {
-        next = next.filter(id => id !== 'tapizados_tela');
+    if (!selectedDateStr || !selectedTime) {
+      setSubmitError('Elegí un día y un horario disponible.');
+      calendarSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      return;
+    }
+    if (!clientName.trim()) {
+      setSubmitError('Ingresá tu nombre para registrar el turno.');
+      return;
+    }
+    const cleanPhone = clientPhone.replace(/\D/g, '');
+    if (cleanPhone.length < 8) {
+      setSubmitError('Ingresá un número de WhatsApp válido (con código de área).');
+      return;
+    }
+    if (modalidad === 'domicilio') {
+      if (domicilioAddress.trim().length < 5) {
+        setSubmitError('Ingresá la dirección completa en Cipolletti donde lavamos tu vehículo.');
+        return;
       }
-      next.push(serviceId);
-    }
-    setSelectedServices(next);
-    setSelectedTime(null);
-  };
-
-  const handleCopyExpressLink = () => {
-    const origin = window.location.origin;
-    const url = origin.includes('localhost') || origin.includes('ais-')
-      ? `${origin}/turnoexpress`
-      : 'https://lyslavados.com/turnoexpress';
-    navigator.clipboard.writeText(url);
-    setCopiedLink(true);
-    setTimeout(() => setCopiedLink(false), 2500);
-  };
-
-  const isDomicilioValid = bookingModalidad === 'taller' 
-    ? clientConfirmedLocation 
-    : (domicilioDireccion.trim().length > 0 && domicilioRequisitosConfirmed);
-
-  const canSubmit = !isSubmitting && 
-    selectedServices.length > 0 && 
-    Boolean(selectedDateStr) && 
-    Boolean(selectedTime) && 
-    Boolean(clientName.trim()) && 
-    Boolean(clientPhone.trim()) && 
-    Boolean(isDomicilioValid);
-
-  // Submit Turno Express
-  const handleConfirmExpressBooking = async () => {
-    if (!selectedDateStr || !selectedTime || !vehicle || selectedServices.length === 0 || !clientName.trim() || !clientPhone.trim() || !isDomicilioValid) {
+      if (!domicilioHasWaterAndPower) {
+        setSubmitError('Confirmá que contás con canilla y enchufe disponibles en el domicilio.');
+        return;
+      }
+    } else if (!tallerLocationConfirmed) {
+      setSubmitError(`Confirmá que traés el vehículo a nuestro domicilio en ${TALLER_SHORT_ADDRESS}.`);
       return;
     }
 
+    const bufferMinutes = resolveDomicilioBufferMinutes(modalidad, catalog.domicilioConfig);
+    const blockedSlots = computeRequiredBlockedSlots({
+      dateIso: selectedDateStr,
+      startHour: selectedTime,
+      workDurationMinutes,
+      bufferMinutes,
+    });
+
+    if (!blockedSlots) {
+      setConflictMessage(
+        'La duración de este servicio excede el horario de cierre en ese bloque. Elegí otro horario.'
+      );
+      setSelectedTime(null);
+      calendarSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      return;
+    }
+
+    const vehicleObj = catalog.vehicles.find((v) => v.id === vehicle);
+    const vehicleName = vehicleObj?.name || vehicle;
+    const viatico = resolveDomicilioViatico(modalidad, catalog.domicilioConfig);
+    const finalAddress = modalidad === 'domicilio' ? domicilioAddress.trim() : TALLER_SHORT_ADDRESS;
+
     setIsSubmitting(true);
-    const serviceName = selectedServices.map(sId => activeServices.find(s => s.id === sId)?.name || sId).join(' + ');
-    const vehicleName = activeVehicles.find(v => v.id === vehicle)?.name || vehicle;
-    const blocked = getBlockedSlotsList(selectedTime, totalDuration, selectedDateStr);
-
-    const fullAddress = bookingModalidad === 'domicilio'
-      ? `${domicilioDireccion.trim()}${domicilioEntreCalles ? ` (${domicilioEntreCalles.trim()})` : ''}, Cipolletti`
-      : "Venezuela 1659, Cipolletti";
-
     try {
+      const { createBooking } = await import('../services/availabilityService.ts');
       const result = await createBooking({
         fecha: selectedDateStr,
         hora: selectedTime,
         tipo: vehicleName,
-        servicio: `${serviceName} – $${currentPrice}${bookingModalidad === 'domicilio' ? ' [A DOMICILIO 🏠]' : ' [EN VENEZUELA 1659 🚗]'}`,
+        servicio: pricing.serviceLabel,
         nombre: clientName.trim(),
         telefono: clientPhone.trim(),
-        direccion: fullAddress + (bookingModalidad === 'domicilio' ? ' [CON CANILLA Y LUZ]' : ''),
-        blockedSlots: blocked,
-        modalidad: bookingModalidad,
-        recargoDomicilio: bookingModalidad === 'domicilio' ? (domicilioConfig.extraPrice || 5000) : 0,
-        indicacionesDomicilio: domicilioEntreCalles.trim(),
-        cumpleRequisitosDomicilio: bookingModalidad === 'domicilio' ? domicilioRequisitosConfirmed : undefined
+        direccion: finalAddress,
+        blockedSlots,
+        modalidad,
+        recargoDomicilio: viatico,
+        precioTotal: pricing.totalPrice, // Strictly numeric!
+        indicacionesDomicilio: modalidad === 'domicilio' ? domicilioNotes.trim() : undefined,
+        cumpleRequisitosDomicilio: modalidad === 'domicilio' ? domicilioHasWaterAndPower : undefined,
+        idempotencyKey: idempotencyKeyRef.current,
       });
 
-      if (result.ok) {
-        metricsService.logAction('reserva_completada');
-
-        // Send Telegram notification in background
-        telegramService.sendBookingNotification({
-          nombre: clientName.trim(),
-          telefono: clientPhone.trim(),
-          tipo: vehicleName,
-          servicio: `${serviceName} ($${currentPrice.toLocaleString('es-AR')}) [TURNO EXPRESS ⚡ - ${bookingModalidad === 'domicilio' ? 'A DOMICILIO 🏠' : 'EN VENEZUELA 1659 🚗'}]`,
-          fecha: selectedDateStr,
-          hora: selectedTime,
-          direccion: fullAddress + (bookingModalidad === 'domicilio' ? ' [CON CANILLA Y LUZ]' : '')
-        }).catch(err => console.error('Silent error triggering Telegram notify:', err));
-
-        // Format Date for WhatsApp
-        const [y, m, d] = selectedDateStr.split('-');
-        const formattedDate = `${d}/${m}/${y}`;
-
-        const modalidadWp = bookingModalidad === 'domicilio'
-          ? `*Modalidad:* 🏠 A Domicilio (Cipolletti)%0A` +
-            `*Dirección:* ${encodeURIComponent(domicilioDireccion.trim())}${domicilioEntreCalles ? ` (${encodeURIComponent(domicilioEntreCalles.trim())})` : ''}%0A` +
-            `*Requisitos:* Cuento con canilla y toma de luz%0A`
-          : `*Modalidad:* 🚗 Lo llevo a Venezuela 1659 (Cipolletti)%0A`;
-
-        const text = `*⚡ Nueva Reserva Turno Express - LyS Lavados*%0A%0A` +
-          `*Servicio:* ${encodeURIComponent(serviceName)}%0A` +
-          `*Vehículo:* ${encodeURIComponent(vehicleName)}%0A` +
-          `*Fecha:* ${formattedDate}%0A` +
-          `*Hora:* ${selectedTime} hs%0A` +
-          modalidadWp +
-          `*Total:* $${currentPrice.toLocaleString('es-AR')}${bookingModalidad === 'domicilio' ? ` (incluye viático +$${(domicilioConfig.extraPrice || 5000).toLocaleString('es-AR')})` : ''}%0A%0A` +
-          `*Cliente:* ${encodeURIComponent(clientName.trim())}%0A` +
-          `*Teléfono:* ${encodeURIComponent(clientPhone.trim())}%0A%0A` +
-          `_¿Podrían confirmarme el turno express?_`;
-
-        window.open(`https://wa.me/2995760611?text=${text}`, '_blank');
-        setShowSuccessModal(true);
-      } else {
-        alert('Hubo un inconveniente al registrar el turno: ' + (result.error || 'Por favor intente nuevamente'));
+      if (!result.ok || !result.booking) {
+        if (result.conflict) {
+          setConflictMessage(
+            result.error || 'Ese horario acaba de ser reservado. Elegí otro disponible.'
+          );
+          setSelectedTime(null);
+          resetIdempotencyKey();
+          calendarSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        } else {
+          setSubmitError(
+            result.error || 'Error de conexión al guardar la reserva. Tus datos siguen cargados para reintentar.'
+          );
+        }
+        return;
       }
-    } catch (e: any) {
-      alert('Error en la conexión: ' + (e?.message || 'Intente nuevamente'));
+
+      const builtReceipt = buildBookingReceipt(result.booking, {
+        whatsappPhone: catalog.domicilioConfig.whatsappHelpPhone,
+        durationMinutes: workDurationMinutes,
+      });
+      setReceipt(builtReceipt);
+      try {
+        sessionStorage.removeItem(DRAFT_KEY);
+      } catch {}
+      window.scrollTo({ top: 0, behavior: 'smooth' });
     } finally {
       setIsSubmitting(false);
     }
   };
 
-  const weatherForSelected = selectedDateStr ? weatherData[selectedDateStr] : null;
+  const handleNewBooking = () => {
+    setReceipt(null);
+    setSelectedTime(null);
+    setSubmitError(null);
+    setConflictMessage(null);
+    resetIdempotencyKey();
+  };
 
-  return (
-    <div className="min-h-screen bg-zinc-950 text-white font-sans selection:bg-emerald-500 selection:text-black antialiased pb-16">
-      {/* Top Bar / Header */}
-      <header className="sticky top-0 z-40 bg-zinc-950/90 backdrop-blur-md border-b border-white/10 px-4 py-3.5 sm:px-6">
-        <div className="max-w-3xl mx-auto flex items-center justify-between gap-3">
-          <div className="flex items-center gap-2.5">
-            <button
-              onClick={onBackToHome}
-              className="w-9 h-9 rounded-xl bg-zinc-900 border border-white/10 hover:border-white/20 text-zinc-400 hover:text-white flex items-center justify-center transition-all cursor-pointer"
-              title="Volver a la página principal"
-            >
-              <ArrowLeft className="w-4 h-4" />
-            </button>
-            <div>
-              <div className="flex items-center gap-2">
-                <span className="font-display font-black italic tracking-tighter text-white text-base">
-                  LyS <span className="text-emerald-400">LAVADOS</span>
-                </span>
-                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-500/20 border border-emerald-500/40 text-emerald-400 text-[10px] font-black tracking-wider uppercase">
-                  <Zap className="w-3 h-3 fill-emerald-400 text-emerald-400" />
-                  Turno Express
-                </span>
-              </div>
-              <p className="text-[11px] text-zinc-400">Agendá en 30 segundos sin vueltas</p>
+  const handleGoHome = () => {
+    if (onBack) {
+      onBack();
+    } else {
+      window.location.href = '/';
+    }
+  };
+
+  const configuredViatico = resolveDomicilioViatico('domicilio', catalog.domicilioConfig);
+
+  const hasExterior = selectedServices.includes('lavado_exterior');
+  const hasInterior = selectedServices.includes('detallado_interior');
+  const comboFullActive = Boolean(hasExterior && hasInterior && exteriorSrv && interiorSrv);
+  const comboRawSum = useMemo(() => {
+    if (!exteriorSrv || !interiorSrv) return 0;
+    return getServicePriceForVehicle(exteriorSrv, vehicle) + getServicePriceForVehicle(interiorSrv, vehicle);
+  }, [vehicle, exteriorSrv, interiorSrv]);
+  const comboFinalPrice = comboRawSum;
+
+  const renderServiceRow = (srv: CatalogSnapshot['services'][number]) => {
+    const checked = selectedServices.includes(srv.id);
+    const srvPrice = getServicePriceForVehicle(srv, vehicle);
+    const showComboHint =
+      (srv.id === 'lavado_exterior' && hasInterior && !hasExterior) ||
+      (srv.id === 'detallado_interior' && hasExterior && !hasInterior);
+
+    return (
+      <button
+        key={srv.id}
+        type="button"
+        onClick={() => handleToggleService(srv.id)}
+        aria-pressed={checked}
+        className={`w-full p-3.5 rounded-xl border text-left flex items-center justify-between gap-3 transition-colors cursor-pointer ${
+          checked
+            ? 'bg-emerald-500/12 border-emerald-500/60 text-white'
+            : showComboHint
+              ? 'bg-zinc-900/85 border-emerald-500/35 text-zinc-100 hover:border-emerald-400'
+              : 'bg-zinc-900/70 border-white/[0.08] text-zinc-200 hover:border-white/20'
+        }`}
+      >
+        <div className="flex items-center gap-3 min-w-0">
+          <span
+            className={`w-5 h-5 rounded-md border flex items-center justify-center shrink-0 ${
+              checked
+                ? 'bg-emerald-500 border-emerald-400 text-zinc-950'
+                : 'border-zinc-600'
+            }`}
+          >
+            {checked && <Check className="w-3.5 h-3.5 stroke-[3]" />}
+          </span>
+          <div className="min-w-0">
+            <div className="font-bold text-sm leading-tight">{srv.name}</div>
+            <div className="text-[11px] text-zinc-400 mt-0.5 flex items-center gap-1.5 flex-wrap">
+              <span>{formatDuration(srv.duration || 60)}</span>
+              {showComboHint && (
+                <span className="text-emerald-400 font-semibold">· Sumalo para Combo Full</span>
+              )}
             </div>
           </div>
+        </div>
+        <span className="font-display font-black text-sm text-emerald-300 shrink-0">
+          {formatARS(srvPrice)}
+        </span>
+      </button>
+    );
+  };
 
-          <div className="flex items-center gap-2">
-            <button
-              onClick={handleCopyExpressLink}
-              className="hidden sm:flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-zinc-900 hover:bg-zinc-800 border border-white/10 text-zinc-300 hover:text-white text-xs font-semibold transition-all cursor-pointer"
-              title="Copiar link para enviar por WhatsApp"
-            >
-              <ExternalLink className="w-3.5 h-3.5 text-emerald-400" />
-              <span>{copiedLink ? '¡Link Copiado!' : 'Copiar Link'}</span>
-            </button>
+  return (
+    <div className="min-h-screen bg-[#060606] text-white font-sans antialiased pb-28">
+      {/* Compact Header */}
+      <header className="sticky top-0 z-30 bg-[#060606]/95 border-b border-white/[0.08]">
+        <div className="max-w-2xl mx-auto px-4 h-14 flex items-center justify-between gap-3">
+          <button
+            type="button"
+            onClick={handleGoHome}
+            className="inline-flex items-center gap-1.5 text-xs font-bold text-zinc-300 hover:text-white py-1.5 px-2.5 rounded-lg hover:bg-white/5 cursor-pointer"
+          >
+            <ArrowLeft className="w-4 h-4" />
+            <span>Inicio</span>
+          </button>
 
-            <button
-              onClick={onBackToHome}
-              className="text-xs text-zinc-400 hover:text-emerald-400 font-bold transition-colors cursor-pointer"
-            >
-              Ver Web Completa
-            </button>
-          </div>
+          <picture>
+            <source
+              type="image/webp"
+              srcSet="/logo-nav-1x.webp 1x, /logo-nav-2x.webp 2x, /logo-nav-3x.webp 3x"
+            />
+            <img
+              src="/logo-nav.png"
+              alt="LyS Lavados"
+              width={98}
+              height={56}
+              className="h-9 w-auto object-contain"
+            />
+          </picture>
+
+          <span className="text-[11px] font-black uppercase tracking-wider text-emerald-400">
+            Turno Express
+          </span>
         </div>
       </header>
 
-      {/* Main Container */}
-      <main className="max-w-3xl mx-auto px-4 sm:px-6 pt-6 sm:pt-8">
-        
-        {/* Intro Card */}
-        <div className="bg-gradient-to-br from-zinc-900/90 via-zinc-900/50 to-zinc-950 border border-emerald-500/30 rounded-3xl p-5 sm:p-6 mb-6 shadow-2xl relative overflow-hidden">
-          <div className="absolute -top-12 -right-12 w-44 h-44 bg-emerald-500/10 rounded-full blur-3xl pointer-events-none" />
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+      <main className="max-w-2xl mx-auto px-4 pt-5 space-y-6">
+        {receipt ? (
+          <BookingReceiptCard
+            receipt={receipt}
+            onNewBooking={handleNewBooking}
+            onGoHome={handleGoHome}
+          />
+        ) : (
+          <form onSubmit={handleSubmit} className="space-y-6" noValidate>
+            {/* Title */}
             <div>
-              <div className="flex items-center gap-2 text-emerald-400 text-xs font-black uppercase tracking-widest mb-1.5">
-                <Sparkles className="w-4 h-4" />
-                <span>Reserva Inmediata</span>
-              </div>
-              <h1 className="text-xl sm:text-2xl font-display font-black italic uppercase tracking-tight text-white">
-                Sacá tu turno para lavado o detailing
+              <h1 className="text-2xl sm:text-3xl font-display font-black tracking-tight text-white">
+                Sacá tu turno en 1 minuto
               </h1>
               <p className="text-xs sm:text-sm text-zinc-400 mt-1">
-                Elegí vehículo, servicio y horario disponible en tiempo real.
+                Elegí modalidad, servicio y horario real disponible. Precio visible al instante.
               </p>
             </div>
-            <div className="bg-zinc-950/80 border border-white/10 rounded-2xl p-3 sm:text-right shrink-0">
-              <span className="text-[10px] uppercase font-bold text-zinc-500 block">Atención en Cipolletti</span>
-              <span className="text-xs font-bold text-zinc-200 flex items-center gap-1 mt-0.5">
-                <MapPin className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
-                Venezuela 1659 / A Domicilio
-              </span>
-            </div>
-          </div>
-        </div>
 
-        {/* Banner Descubrí Abono Mensual */}
-        <div className="mb-6 p-4 rounded-2xl bg-gradient-to-r from-emerald-950/40 via-zinc-900 to-zinc-900 border border-emerald-500/30 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-lg">
-          <div className="flex items-center gap-3">
-            <div className="w-9 h-9 rounded-xl bg-emerald-500/20 border border-emerald-500/30 flex items-center justify-center text-emerald-400 shrink-0">
-              <Sparkles className="w-4 h-4" />
-            </div>
-            <div>
-              <div className="text-xs sm:text-sm font-black uppercase tracking-wider text-white flex items-center gap-2 flex-wrap">
-                <span>Abono Mensual a Domicilio</span>
-                <span className="text-[9px] font-bold text-emerald-400 bg-emerald-500/10 border border-emerald-500/20 px-2 py-0.5 rounded-full">2 visitas / mes</span>
+            {/* 1. MODALIDAD AL PRINCIPIO */}
+            <section className="space-y-2.5">
+              <div className="flex items-center justify-between">
+                <h2 className="text-xs font-black uppercase tracking-wider text-emerald-400">
+                  1. ¿Dónde querés el servicio?
+                </h2>
+                {urlModality === 'domicilio' && modalidad === 'domicilio' && (
+                  <span className="text-[11px] font-semibold text-emerald-300">
+                    A domicilio seleccionado
+                  </span>
+                )}
               </div>
-              <p className="text-[11px] text-zinc-400 mt-0.5">
-                Semana 1: Full + Semana 3: Exterior a domicilio en Cipolletti. Viáticos bonificados.
-              </p>
-            </div>
-          </div>
-          <div className="flex items-center gap-2 shrink-0">
-            <button
-              type="button"
-              onClick={() => {
-                if (onGoToAbono) {
-                  onGoToAbono();
-                } else {
-                  onBackToHome();
-                }
-              }}
-              className="text-xs text-zinc-400 hover:text-white px-3 py-1.5 rounded-xl border border-white/10 hover:border-white/20 transition-all cursor-pointer"
-            >
-              Ver Planes
-            </button>
-            <a
-              href="https://wa.me/2995760611?text=*💎 Consulta Abono Mensual a Domicilio*%0A%0A_Hola Leandro, vi la opción de Abono Mensual en la web (1 Full + 1 Exterior cada 15 días) y quisiera consultar disponibilidad de cupos para coordinar los días fijos._"
-              target="_blank"
-              rel="noopener noreferrer"
-              className="px-3.5 py-1.5 rounded-xl bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-500/40 text-emerald-300 text-xs font-black uppercase tracking-wider transition-all cursor-pointer text-center"
-            >
-              WhatsApp ➔
-            </a>
-          </div>
-        </div>
 
-        {/* PASO 1: VEHÍCULO */}
-        <section className="mb-7">
-          <div className="flex items-center justify-between mb-3">
-            <h2 className="text-sm font-display font-black uppercase italic tracking-wider text-zinc-300 flex items-center gap-2">
-              <span className="w-6 h-6 rounded-lg bg-emerald-500/20 border border-emerald-500/40 text-emerald-400 flex items-center justify-center text-xs font-black">1</span>
-              <span>¿Qué vehículo tenés?</span>
-            </h2>
-            <span className="text-[11px] text-emerald-400 font-bold uppercase">
-              {activeVehicles.find(v => v.id === vehicle)?.name || vehicle}
-            </span>
-          </div>
-
-          <div className="grid grid-cols-3 gap-2.5 sm:gap-3.5">
-            {activeVehicles.map((v) => {
-              const isSelected = vehicle === v.id;
-              return (
-                <button
-                  key={v.id}
-                  type="button"
-                  onClick={() => setVehicle(v.id as VehicleType)}
-                  className={`p-3.5 sm:p-4 rounded-2xl border transition-all text-center flex flex-col items-center justify-center gap-2 cursor-pointer select-none relative ${
-                    isSelected
-                      ? 'bg-zinc-900 border-emerald-500 shadow-[0_0_20px_rgba(16,185,129,0.15)] ring-1 ring-emerald-500 scale-[1.02]'
-                      : 'bg-zinc-900/40 border-white/10 hover:border-white/20 hover:bg-zinc-900/70 text-zinc-400 hover:text-zinc-200'
-                  }`}
-                >
-                  {isSelected && (
-                    <div className="absolute top-2 right-2 w-2 h-2 rounded-full bg-emerald-400 animate-ping" />
-                  )}
-                  <div className={`w-10 h-10 sm:w-12 sm:h-12 rounded-xl flex items-center justify-center transition-colors ${
-                    isSelected ? 'bg-emerald-500/20 text-emerald-400' : 'bg-zinc-950 text-zinc-400'
-                  }`}>
-                    {v.id === 'pickup' ? (
-                      <Truck className="w-6 h-6 sm:w-7 sm:h-7" />
-                    ) : (
-                      <Car className="w-6 h-6 sm:w-7 sm:h-7" />
-                    )}
-                  </div>
-                  <div className="text-center">
-                    <span className={`text-xs sm:text-sm font-display font-black italic uppercase block ${
-                      isSelected ? 'text-white' : 'text-zinc-300'
-                    }`}>
-                      {v.name}
-                    </span>
-                    <span className="text-[10px] text-zinc-500 block leading-tight">
-                      {v.id === 'auto' ? 'Sedán / Hatch' : v.id === 'suv' ? 'SUV / Utilitario' : 'Camioneta / 4x4'}
-                    </span>
-                  </div>
-                </button>
-              );
-            })}
-          </div>
-        </section>
-
-        {/* PASO 2: SERVICIOS */}
-        <section className="mb-7">
-          <div className="flex items-center justify-between mb-3">
-            <h2 className="text-sm font-display font-black uppercase italic tracking-wider text-zinc-300 flex items-center gap-2">
-              <span className="w-6 h-6 rounded-lg bg-emerald-500/20 border border-emerald-500/40 text-emerald-400 flex items-center justify-center text-xs font-black">2</span>
-              <span>¿Qué servicio necesitás?</span>
-            </h2>
-            <span className="text-xs font-bold text-zinc-400">
-              {selectedServices.length === 0 ? (
-                <span className="text-amber-400 font-semibold">Elegí al menos un servicio</span>
-              ) : (
-                <span className="text-zinc-300">{selectedServices.length} {selectedServices.length === 1 ? 'servicio seleccionado' : 'servicios seleccionados'}</span>
-              )}
-            </span>
-          </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            {activeServices.map((srv) => {
-              const isSelected = selectedServices.includes(srv.id);
-              const srvPrice = calculatePrice([srv.id], vehicle);
-              return (
-                <button
-                  key={srv.id}
-                  type="button"
-                  onClick={() => handleToggleService(srv.id)}
-                  className={`p-4 rounded-2xl border text-left transition-all cursor-pointer select-none flex flex-col justify-between gap-3 relative ${
-                    isSelected
-                      ? 'bg-zinc-900 border-emerald-500 shadow-[0_0_25px_rgba(16,185,129,0.15)] ring-1 ring-emerald-500 scale-[1.01]'
-                      : 'bg-zinc-900/40 border-white/10 hover:border-white/20 hover:bg-zinc-900/70 text-zinc-400 hover:text-zinc-200'
-                  }`}
-                >
-                  <div className="flex items-start justify-between gap-3">
-                    <div className="flex items-start gap-3 min-w-0">
-                      <div className={`w-5 h-5 rounded-lg border mt-0.5 flex items-center justify-center shrink-0 transition-colors ${
-                        isSelected 
-                          ? 'bg-emerald-500 border-emerald-400 text-slate-950 font-black text-xs' 
-                          : 'border-white/20 bg-zinc-950'
-                      }`}>
-                        {isSelected && '✓'}
-                      </div>
-                      <div className="min-w-0">
-                        <span className={`text-sm font-display font-black italic uppercase block tracking-tight ${
-                          isSelected ? 'text-white' : 'text-zinc-200'
-                        }`}>
-                          {srv.name}
-                        </span>
-                        <p className="text-[11px] text-zinc-400 mt-1 line-clamp-2 leading-relaxed">
-                          {srv.label || srv.description}
-                        </p>
-                      </div>
-                    </div>
-                  </div>
-
-                  <div className="pt-2.5 border-t border-white/5 flex items-center justify-between">
-                    <span className="text-[10px] font-bold text-zinc-400">
-                      Detallado profesional
-                    </span>
-                    <div className="text-right">
-                      <span className="text-sm sm:text-base font-display font-black text-emerald-400">
-                        ${srvPrice.toLocaleString('es-AR')}
-                      </span>
-                    </div>
-                  </div>
-                </button>
-              );
-            })}
-          </div>
-        </section>
-
-        {/* PASO 3: DÍA Y HORARIO */}
-        <section className="mb-7">
-          <div className="flex items-center justify-between mb-3">
-            <h2 className="text-sm font-display font-black uppercase italic tracking-wider text-zinc-300 flex items-center gap-2">
-              <span className="w-6 h-6 rounded-lg bg-emerald-500/20 border border-emerald-500/40 text-emerald-400 flex items-center justify-center text-xs font-black">3</span>
-              <span>Elegí el día y horario</span>
-            </h2>
-            {isLoadingSlots && (
-              <span className="text-[11px] text-emerald-400 font-bold animate-pulse">
-                Actualizando disponibilidad...
-              </span>
-            )}
-          </div>
-
-          {/* Weather Alert if rain is forecast */}
-          {weatherForSelected && weatherForSelected.isRainy && (
-            <div className="mb-3.5 p-3 rounded-2xl bg-amber-500/10 border border-amber-500/30 text-amber-300 text-xs flex items-center gap-2.5">
-              <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0" />
-              <span>
-                <strong>Pronóstico de lluvia/tormenta</strong> para este día. Si llueve reprogramamos sin costo o podés elegir otro día seco.
-              </span>
-            </div>
-          )}
-
-          {/* Dates Horizontal Scroll */}
-          <div className="flex items-center gap-2 overflow-x-auto pb-3 mb-4 scrollbar-none">
-            {availableDates.length === 0 ? (
-              <div className="text-xs text-zinc-500 italic p-3">
-                No hay turnos disponibles para los próximos 14 días.
-              </div>
-            ) : (
-              availableDates.map((item) => {
-                const isSelected = selectedDateStr === item.str;
-                const options: Intl.DateTimeFormatOptions = { weekday: 'short', day: 'numeric', month: 'short' };
-                const label = item.date.toLocaleDateString('es-AR', options);
-                const [weekday, dayAndMonth] = label.split(',');
-
-                return (
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                {catalog.domicilioConfig.enabled && (
                   <button
-                    key={item.str}
                     type="button"
-                    onClick={() => {
-                      setSelectedDateStr(item.str);
-                      setSelectedTime(null);
-                    }}
-                    className={`shrink-0 min-w-[90px] p-3 rounded-2xl border text-center transition-all cursor-pointer flex flex-col items-center justify-center gap-1 ${
-                      isSelected
-                        ? 'bg-zinc-900 border-emerald-500 text-white shadow-[0_0_15px_rgba(16,185,129,0.2)] ring-1 ring-emerald-500 scale-[1.02]'
-                        : item.slotsCount === 0
-                          ? 'bg-zinc-950/40 border-white/5 opacity-40 cursor-not-allowed text-zinc-600'
-                          : 'bg-zinc-900/40 border-white/10 hover:border-white/20 hover:bg-zinc-900 text-zinc-400 hover:text-white'
+                    onClick={() => handleModalityChange('domicilio')}
+                    aria-pressed={modalidad === 'domicilio'}
+                    className={`p-3.5 rounded-2xl border text-left transition-colors cursor-pointer ${
+                      modalidad === 'domicilio'
+                        ? 'bg-emerald-500/15 border-emerald-400 text-white'
+                        : 'bg-zinc-900/90 border-white/10 text-zinc-200 hover:border-white/25'
                     }`}
                   >
-                    <span className="text-[11px] font-black uppercase tracking-wider block text-emerald-400">
-                      {weekday || label}
-                    </span>
-                    <span className="text-sm font-display font-black text-white block">
-                      {dayAndMonth || item.str.split('-')[2]}
-                    </span>
-                    <span className={`text-[10px] font-bold px-1.5 py-0.5 rounded-md ${
-                      item.slotsCount > 0 ? 'bg-emerald-500/20 text-emerald-300' : 'bg-red-500/20 text-red-400'
-                    }`}>
-                      {item.slotsCount > 0 ? `${item.slotsCount} ${item.slotsCount === 1 ? 'libre' : 'libres'}` : 'Lleno'}
-                    </span>
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="flex items-center gap-2">
+                        <Home className="w-5 h-5 text-emerald-400 shrink-0" />
+                        <span className="font-display font-black text-sm sm:text-base">
+                          Quiero que vengan a mi domicilio
+                        </span>
+                      </div>
+                      {modalidad === 'domicilio' && (
+                        <CheckCircle2 className="w-5 h-5 text-emerald-400 shrink-0" />
+                      )}
+                    </div>
+                    <p className="text-xs text-zinc-300 mt-1.5 leading-snug">
+                      Cipolletti · Llevamos máquinas y productos (necesitás canilla y enchufe).{' '}
+                      <strong className="text-emerald-300">
+                        {configuredViatico === 0
+                          ? 'Viático $0 (bonificado)'
+                          : `Viático ${formatARS(configuredViatico)}`}
+                      </strong>
+                    </p>
                   </button>
-                );
-              })
-            )}
-          </div>
+                )}
 
-          {/* Time Slots Grid */}
-          <div className="bg-zinc-900/50 border border-white/10 rounded-2xl p-4">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1 mb-3">
-              <span className="text-[11px] font-bold uppercase tracking-wider text-zinc-400">
-                Horarios de inicio disponibles (Verano: 07:30–13:30 y 17:00–21:00):
-              </span>
-              {totalDuration > 120 && (
-                <span className="text-[10px] font-bold text-amber-400">
-                  ⏱️ Reserva 2 bloques seguidos (4hs)
-                </span>
-              )}
-            </div>
-
-            {availableTimesForSelectedDate.length === 0 ? (
-              <div className="text-center py-6 text-zinc-500 text-xs">
-                {selectedDateStr ? 'No hay horarios disponibles para esta duración en la fecha seleccionada. Elegí otro día.' : 'Seleccioná un día arriba para ver los horarios.'}
+                <button
+                  type="button"
+                  onClick={() => handleModalityChange('taller')}
+                  aria-pressed={modalidad === 'taller'}
+                  className={`p-3.5 rounded-2xl border text-left transition-colors cursor-pointer ${
+                    modalidad === 'taller'
+                      ? 'bg-emerald-500/15 border-emerald-400 text-white'
+                      : 'bg-zinc-900/90 border-white/10 text-zinc-200 hover:border-white/25'
+                  }`}
+                >
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="flex items-center gap-2">
+                      <MapPin className="w-5 h-5 text-emerald-400 shrink-0" />
+                      <span className="font-display font-black text-sm sm:text-base">
+                        Lo traigo a su domicilio
+                      </span>
+                    </div>
+                    {modalidad === 'taller' && (
+                      <CheckCircle2 className="w-5 h-5 text-emerald-400 shrink-0" />
+                    )}
+                  </div>
+                  <p className="text-xs text-zinc-300 mt-1.5 leading-snug">
+                    Nuestro domicilio en {TALLER_SHORT_ADDRESS} · Sin recargo de traslado.
+                  </p>
+                </button>
               </div>
-            ) : (
-              <div className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-6 gap-2">
-                {availableTimesForSelectedDate.map((timeStr) => {
-                  const isSelected = selectedTime === timeStr;
+            </section>
+
+            {/* 2. VEHÍCULO */}
+            <section className="space-y-2.5">
+              <h2 className="text-xs font-black uppercase tracking-wider text-emerald-400">
+                2. Tipo de vehículo
+              </h2>
+              <div className="grid grid-cols-3 gap-2">
+                {catalog.vehicles.map((v) => {
+                  const active = vehicle === v.id;
                   return (
                     <button
-                      key={timeStr}
+                      key={v.id}
                       type="button"
-                      onClick={() => setSelectedTime(timeStr)}
-                      className={`py-2.5 px-3 rounded-xl border text-center font-display font-black italic text-xs tracking-wider transition-all cursor-pointer select-none ${
-                        isSelected
-                          ? 'bg-emerald-500 border-emerald-400 text-slate-950 shadow-[0_0_15px_rgba(16,185,129,0.3)] scale-[1.03]'
-                          : 'bg-zinc-950 border-white/10 hover:border-emerald-500/40 text-zinc-200 hover:text-white hover:bg-zinc-900'
+                      onClick={() => handleVehicleSelect(v.id as VehicleType)}
+                      aria-pressed={active}
+                      className={`p-3 rounded-xl border text-center transition-colors cursor-pointer ${
+                        active
+                          ? 'bg-emerald-500 border-emerald-400 text-zinc-950 font-black'
+                          : 'bg-zinc-900 border-white/10 text-white hover:border-white/25'
                       }`}
                     >
-                      {timeStr} hs
+                      <span className="text-xl block leading-none">{v.icon}</span>
+                      <span className="text-xs font-bold block mt-1.5 leading-tight">{v.name}</span>
                     </button>
                   );
                 })}
               </div>
-            )}
-          </div>
-        </section>
+            </section>
 
-        {/* PASO 4: DATOS RÁPIDOS Y CONFIRMACIÓN */}
-        <section className="mb-10">
-          <div className="flex items-center justify-between mb-3">
-            <h2 className="text-sm font-display font-black uppercase italic tracking-wider text-zinc-300 flex items-center gap-2">
-              <span className="w-6 h-6 rounded-lg bg-emerald-500/20 border border-emerald-500/40 text-emerald-400 flex items-center justify-center text-xs font-black">4</span>
-              <span>Tus datos para confirmar</span>
-            </h2>
-          </div>
-
-          <div className="bg-zinc-900/70 border border-white/10 rounded-3xl p-5 sm:p-6 shadow-2xl space-y-5">
-            {/* 1. Datos personales */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <div>
-                <label className="text-xs font-bold text-zinc-400 block mb-1.5">
-                  Nombre y Apellido *
-                </label>
-                <div className="relative">
-                  <User className="w-4 h-4 text-zinc-500 absolute left-3.5 top-1/2 -translate-y-1/2" />
-                  <input
-                    type="text"
-                    value={clientName}
-                    onChange={(e) => setClientName(e.target.value)}
-                    placeholder="Ej: Leandro Saralegui"
-                    className="w-full bg-zinc-950 border border-white/15 focus:border-emerald-500 rounded-xl py-3 pl-10 pr-4 text-sm text-white placeholder-zinc-600 focus:outline-none focus:ring-1 focus:ring-emerald-500"
-                  />
-                </div>
+            {/* 3. SERVICIOS (Deduplicated + Combo Lavado Full Merge Animation) */}
+            <section className="space-y-2.5">
+              <div className="flex items-center justify-between gap-2">
+                <h2 className="text-xs font-black uppercase tracking-wider text-emerald-400">
+                  3. Servicios
+                </h2>
+                <span className="text-[11px] text-zinc-400">Exterior + Interior = Combo Full</span>
               </div>
 
-              <div>
-                <label className="text-xs font-bold text-zinc-400 block mb-1.5">
-                  Teléfono / WhatsApp *
-                </label>
-                <div className="relative">
-                  <Phone className="w-4 h-4 text-zinc-500 absolute left-3.5 top-1/2 -translate-y-1/2" />
-                  <input
-                    type="tel"
-                    value={clientPhone}
-                    onChange={(e) => setClientPhone(e.target.value)}
-                    placeholder="Ej: 299 1234567"
-                    className="w-full bg-zinc-950 border border-white/15 focus:border-emerald-500 rounded-xl py-3 pl-10 pr-4 text-sm text-white placeholder-zinc-600 focus:outline-none focus:ring-1 focus:ring-emerald-500 font-mono"
-                  />
-                </div>
-              </div>
-            </div>
+              <div className="space-y-2">
+                {comboFullActive ? (
+                  <>
+                    <div className="animate-combo-merge rounded-2xl bg-gradient-to-br from-emerald-500/20 via-emerald-500/10 to-zinc-900 border-2 border-emerald-400 p-4 space-y-2.5">
+                      <div className="flex items-start justify-between gap-3">
+                        <div className="min-w-0 space-y-1">
+                          <div className="flex items-center gap-1.5 flex-wrap">
+                            <span className="inline-flex items-center gap-1 text-[11px] font-black uppercase tracking-wider text-emerald-300">
+                              <Sparkles className="w-3.5 h-3.5" />
+                              Combo Lavado Full
+                            </span>
+                            <span className="text-[10px] font-black px-2 py-0.5 rounded-md bg-emerald-500 text-zinc-950">
+                              PACK COMPLETO
+                            </span>
+                          </div>
+                          <p className="text-xs text-zinc-200 leading-snug">
+                            Lavado Exterior + Detallado Interior unidos en un solo pack.
+                          </p>
+                          <span className="inline-flex items-center gap-1 text-[11px] text-emerald-200 font-semibold">
+                            <Clock className="w-3 h-3" />2 hs aprox.
+                          </span>
+                        </div>
 
-            {/* 2. Selector de Modalidad */}
-            <div className="pt-2 border-t border-white/10 space-y-3">
-              <label className="text-xs font-extrabold uppercase tracking-wider text-zinc-200 flex items-center gap-2">
-                <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
-                ¿Dónde realizamos el servicio?
-              </label>
+                        <div className="text-right shrink-0">
+                          <span className="font-display font-black text-lg text-emerald-400">
+                            {formatARS(comboFinalPrice)}
+                          </span>
+                        </div>
+                      </div>
+
+                      <div className="flex flex-wrap gap-2 pt-1 border-t border-emerald-400/20">
+                        <button
+                          type="button"
+                          onClick={() => handleToggleService('lavado_exterior')}
+                          className="inline-flex items-center gap-1 text-[11px] font-semibold text-zinc-200 bg-zinc-950/70 hover:bg-zinc-900 border border-white/10 px-2.5 py-1 rounded-lg cursor-pointer"
+                        >
+                          <X className="w-3 h-3 text-zinc-400" />
+                          Quitar Exterior
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleToggleService('detallado_interior')}
+                          className="inline-flex items-center gap-1 text-[11px] font-semibold text-zinc-200 bg-zinc-950/70 hover:bg-zinc-900 border border-white/10 px-2.5 py-1 rounded-lg cursor-pointer"
+                        >
+                          <X className="w-3 h-3 text-zinc-400" />
+                          Quitar Interior
+                        </button>
+                      </div>
+                    </div>
+
+                    {additionalServices.length > 0 && (
+                      <div className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-emerald-500/10 border border-emerald-500/25 text-xs text-emerald-200">
+                        <span className="font-semibold">
+                          ¡Combo activado! Podés sumar servicios adicionales abajo
+                        </span>
+                        <ChevronDown className="w-4 h-4 text-emerald-400 animate-nudge-down shrink-0" />
+                      </div>
+                    )}
+                  </>
+                ) : (
+                  <>
+                    {exteriorSrv && renderServiceRow(exteriorSrv)}
+                    {interiorSrv && renderServiceRow(interiorSrv)}
+                  </>
+                )}
+
+                {additionalServices.map((srv) => renderServiceRow(srv))}
+              </div>
+            </section>
+
+            {/* 4. FECHA Y HORA */}
+            <section ref={calendarSectionRef} className="space-y-2.5 scroll-mt-16">
+              <h2 className="text-xs font-black uppercase tracking-wider text-emerald-400">
+                4. Día y horario disponible
+              </h2>
+              <SlotCalendarPicker
+                snapshot={availability}
+                isLoading={isLoadingSlots}
+                workDurationMinutes={workDurationMinutes}
+                modalidad={modalidad}
+                domicilioConfig={catalog.domicilioConfig}
+                selectedDateStr={selectedDateStr}
+                selectedTime={selectedTime}
+                onSelectDate={handleSelectDate}
+                onSelectTime={handleSelectTime}
+                onRetry={handleRetrySlots}
+                conflictMessage={conflictMessage}
+              />
+            </section>
+
+            {/* 5. TUS DATOS */}
+            <section ref={clientDataSectionRef} className="space-y-3 scroll-mt-16">
+              <h2 className="text-xs font-black uppercase tracking-wider text-emerald-400">
+                5. Tus datos para confirmar
+              </h2>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                {/* OPCION 1: EN TALLER */}
-                <div
-                  onClick={() => setBookingModalidad('taller')}
-                  className={`p-3.5 sm:p-4 rounded-2xl border-2 transition-all cursor-pointer flex items-start gap-3 text-left relative ${
-                    bookingModalidad === 'taller'
-                      ? 'bg-emerald-500/15 border-emerald-500 shadow-[0_0_20px_rgba(16,185,129,0.2)]'
-                      : 'bg-zinc-950 border-white/10 hover:border-white/20'
-                  }`}
-                >
-                  <div className={`p-2 rounded-xl border shrink-0 transition-colors ${
-                    bookingModalidad === 'taller'
-                      ? 'bg-emerald-500 text-slate-950 border-emerald-400 font-bold'
-                      : 'bg-zinc-800 text-zinc-400 border-white/5'
-                  }`}>
-                    <MapIcon className="w-4 h-4" />
-                  </div>
-                  <div className="flex-1 min-w-0">
-                    <div className="flex items-center gap-2 flex-wrap">
-                      <span className="font-display font-black text-xs sm:text-sm text-white">LO TRAÉS A MI CASA</span>
-                      <span className="text-[9px] font-black uppercase px-2 py-0.5 rounded-md bg-zinc-800 text-zinc-300 border border-white/5">
-                        Sin costo extra
-                      </span>
-                    </div>
-                    <p className="text-xs text-zinc-300 font-semibold mt-0.5">Venezuela 1659, Cipolletti</p>
-                    <p className="text-[10px] text-zinc-400 mt-0.5">Traés tu auto a mi casa en el horario agendado.</p>
-                  </div>
-                  {bookingModalidad === 'taller' && (
-                    <div className="w-5 h-5 rounded-full bg-emerald-500 flex items-center justify-center shrink-0">
-                      <Check className="w-3.5 h-3.5 text-slate-950 font-black" />
-                    </div>
-                  )}
+                <div>
+                  <label htmlFor="exp-name" className="block text-xs font-bold text-zinc-300 mb-1">
+                    Nombre y apellido
+                  </label>
+                  <input
+                    id="exp-name"
+                    type="text"
+                    autoComplete="name"
+                    required
+                    value={clientName}
+                    onChange={(e) => {
+                      setClientName(e.target.value);
+                      resetIdempotencyKey();
+                    }}
+                    placeholder="Ej: Martín Pérez"
+                    className="w-full px-3.5 py-3 rounded-xl bg-zinc-900 border border-white/10 focus:border-emerald-400 outline-none text-sm text-white placeholder:text-zinc-500"
+                  />
                 </div>
-
-                {/* OPCION 2: A DOMICILIO */}
-                <div
-                  onClick={() => setBookingModalidad('domicilio')}
-                  className={`p-3.5 sm:p-4 rounded-2xl border-2 transition-all cursor-pointer flex items-start gap-3 text-left relative ${
-                    bookingModalidad === 'domicilio'
-                      ? 'bg-purple-500/15 border-purple-500 shadow-[0_0_20px_rgba(168,85,247,0.25)]'
-                      : 'bg-zinc-950 border-white/10 hover:border-purple-500/40'
-                  }`}
-                >
-                  <div className={`p-2 rounded-xl border shrink-0 transition-colors ${
-                    bookingModalidad === 'domicilio'
-                      ? 'bg-purple-500 text-white border-purple-400 font-bold'
-                      : 'bg-zinc-800 text-zinc-400 border-white/5'
-                  }`}>
-                    <Sparkles className="w-4 h-4 text-amber-300" />
-                  </div>
-                  <div className="flex-1 min-w-0">
-                    <div className="flex items-center gap-2 flex-wrap">
-                      <span className="font-display font-black text-xs sm:text-sm text-white">A TU DOMICILIO</span>
-                      <span className="text-[9px] font-black uppercase px-2 py-0.5 rounded-md bg-purple-500/30 text-purple-200 border border-purple-500/40">
-                        +${(domicilioConfig.extraPrice || 5000).toLocaleString('es-AR')}
-                      </span>
-                      <span className="text-[9px] font-black uppercase px-1.5 py-0.5 rounded-md bg-emerald-500/20 text-emerald-400">
-                        Cipolletti
-                      </span>
-                    </div>
-                    <p className="text-xs text-zinc-300 font-semibold mt-0.5">Voy a tu casa o cochera con máquinas y productos.</p>
-                    <p className="text-[10px] text-zinc-400 mt-0.5">Requiere canilla de agua y enchufe de luz.</p>
-                  </div>
-                  {bookingModalidad === 'domicilio' && (
-                    <div className="w-5 h-5 rounded-full bg-purple-500 flex items-center justify-center shrink-0">
-                      <Check className="w-3.5 h-3.5 text-white font-black" />
-                    </div>
-                  )}
+                <div>
+                  <label htmlFor="exp-phone" className="block text-xs font-bold text-zinc-300 mb-1">
+                    WhatsApp
+                  </label>
+                  <input
+                    id="exp-phone"
+                    type="tel"
+                    inputMode="tel"
+                    autoComplete="tel"
+                    required
+                    value={clientPhone}
+                    onChange={(e) => {
+                      setClientPhone(e.target.value);
+                      resetIdempotencyKey();
+                    }}
+                    placeholder="Ej: 299 512 3456"
+                    className="w-full px-3.5 py-3 rounded-xl bg-zinc-900 border border-white/10 focus:border-emerald-400 outline-none text-sm text-white placeholder:text-zinc-500"
+                  />
                 </div>
               </div>
 
-              {/* DETALLES DE UBICACIÓN SEGÚN MODALIDAD */}
-              {bookingModalidad === 'taller' ? (
-                <div className="p-3 bg-zinc-950/60 border border-white/10 rounded-xl">
-                  <label className="flex items-start gap-3 cursor-pointer select-none">
+              {modalidad === 'domicilio' ? (
+                <div className="space-y-3 rounded-2xl bg-zinc-900/70 border border-white/10 p-4">
+                  <div>
+                    <label htmlFor="exp-addr" className="block text-xs font-bold text-zinc-300 mb-1">
+                      Dirección en Cipolletti (calle y altura)
+                    </label>
+                    <input
+                      id="exp-addr"
+                      type="text"
+                      autoComplete="street-address"
+                      required
+                      value={domicilioAddress}
+                      onChange={(e) => {
+                        setDomicilioAddress(e.target.value);
+                        resetIdempotencyKey();
+                      }}
+                      placeholder="Ej: Roca 450, barrio Centro"
+                      className="w-full px-3.5 py-3 rounded-xl bg-zinc-950 border border-white/10 focus:border-emerald-400 outline-none text-sm text-white placeholder:text-zinc-500"
+                    />
+                  </div>
+                  <div>
+                    <label htmlFor="exp-notes" className="block text-xs font-bold text-zinc-300 mb-1">
+                      Referencias o indicaciones (opcional)
+                    </label>
+                    <input
+                      id="exp-notes"
+                      type="text"
+                      value={domicilioNotes}
+                      onChange={(e) => setDomicilioNotes(e.target.value)}
+                      placeholder="Ej: Portón negro, casa de dos pisos"
+                      className="w-full px-3.5 py-2.5 rounded-xl bg-zinc-950 border border-white/10 focus:border-emerald-400 outline-none text-sm text-white placeholder:text-zinc-500"
+                    />
+                  </div>
+                  <label className="flex items-start gap-2.5 text-xs text-zinc-200 cursor-pointer pt-1">
                     <input
                       type="checkbox"
-                      checked={clientConfirmedLocation}
-                      onChange={(e) => setClientConfirmedLocation(e.target.checked)}
-                      className="mt-0.5 w-4 h-4 rounded border-zinc-700 bg-zinc-950 text-emerald-500 focus:ring-emerald-500 accent-emerald-500"
+                      checked={domicilioHasWaterAndPower}
+                      onChange={(e) => setDomicilioHasWaterAndPower(e.target.checked)}
+                      className="mt-0.5 w-4 h-4 accent-emerald-500 rounded shrink-0"
                     />
-                    <span className="text-xs text-zinc-400">
-                      Entiendo que la atención es en <strong className="text-zinc-200">Venezuela 1659, Cipolletti</strong> y me comprometo a llevar el auto en el horario agendado.
+                    <span>
+                      Confirmo que hay <strong>canilla de agua y enchufe</strong> cerca del vehículo (nosotros llevamos máquinas y productos).
                     </span>
                   </label>
                 </div>
               ) : (
-                <div className="space-y-3 pt-1">
-                  {/* Banner de Cobertura */}
-                  <div className="p-3.5 bg-purple-500/10 border border-purple-500/30 rounded-xl flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-left">
-                    <div className="space-y-0.5">
-                      <div className="flex items-center gap-1.5">
-                        <span className="text-sm">📍</span>
-                        <span className="text-xs font-black uppercase tracking-wider text-purple-300 font-display">
-                          Cobertura a domicilio: Solamente Cipolletti
-                        </span>
-                      </div>
-                      <p className="text-[11px] text-zinc-300">
-                        ¿Estás en otra localidad (Neuquén, Fernández Oro, Cinco Saltos)? Consultanos antes por WhatsApp.
-                      </p>
-                    </div>
-                    <a
-                      href={`https://wa.me/${domicilioConfig.whatsappHelpPhone || '2995760611'}?text=${encodeURIComponent('Hola Leandro, quisiera consultar si podés realizar un turno express a domicilio en mi zona.')}`}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="inline-flex items-center justify-center gap-1 px-3 py-1.5 bg-[#25D366] hover:bg-[#20ba59] text-slate-950 font-black text-[11px] uppercase tracking-wider rounded-lg shrink-0 transition-transform active:scale-95 shadow-sm"
-                    >
-                      <span>Consultar por WhatsApp</span>
-                    </a>
-                  </div>
-
-                  {/* Formulario de Dirección */}
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-left">
-                    <div>
-                      <label className="text-[11px] font-black uppercase tracking-wider text-zinc-300 block mb-1">
-                        Calle y Altura en Cipolletti *
-                      </label>
-                      <input
-                        type="text"
-                        value={domicilioDireccion}
-                        onChange={(e) => setDomicilioDireccion(e.target.value)}
-                        placeholder="Ej: Mariano Moreno 450"
-                        className="w-full bg-zinc-950 border border-purple-500/40 rounded-xl p-3 text-xs sm:text-sm text-white placeholder-zinc-600 focus:border-purple-400 focus:ring-1 focus:ring-purple-400 outline-none font-semibold"
-                      />
-                    </div>
-
-                    <div>
-                      <label className="text-[11px] font-black uppercase tracking-wider text-zinc-300 block mb-1">
-                        Entre calles / Barrio / Cochera (Opcional)
-                      </label>
-                      <input
-                        type="text"
-                        value={domicilioEntreCalles}
-                        onChange={(e) => setDomicilioEntreCalles(e.target.value)}
-                        placeholder="Ej: Entre San Martín e Yrigoyen, portón negro"
-                        className="w-full bg-zinc-950 border border-white/20 rounded-xl p-3 text-xs sm:text-sm text-white placeholder-zinc-600 focus:border-purple-400 focus:ring-1 focus:ring-purple-400 outline-none"
-                      />
-                    </div>
-                  </div>
-
-                  {/* Requisitos Checkbox obligatorio */}
-                  <div 
-                    onClick={() => setDomicilioRequisitosConfirmed(!domicilioRequisitosConfirmed)}
-                    className={`p-3.5 rounded-xl border-2 transition-all cursor-pointer flex items-start gap-3 text-left ${
-                      domicilioRequisitosConfirmed
-                        ? 'bg-purple-500/15 border-purple-500'
-                        : 'bg-zinc-950 border-amber-500/40 hover:border-purple-500/50'
-                    }`}
-                  >
-                    <div className={`w-5 h-5 rounded-md border-2 flex items-center justify-center shrink-0 mt-0.5 transition-all ${
-                      domicilioRequisitosConfirmed ? 'bg-purple-500 border-purple-400 text-white' : 'border-amber-400 bg-zinc-950'
-                    }`}>
-                      {domicilioRequisitosConfirmed && <Check className="w-3.5 h-3.5 text-white font-black" />}
-                    </div>
-                    <div>
-                      <p className="text-xs font-bold text-white">
-                        Requisitos indispensables para trabajar en tu domicilio:
-                      </p>
-                      <p className="text-[11px] text-zinc-300 mt-0.5 leading-relaxed">
-                        Cuento con <strong className="text-white underline decoration-purple-400">canilla con agua disponible</strong>, <strong className="text-white underline decoration-purple-400">toma o enchufe de luz accesible</strong> y espacio para estacionar y trabajar en el vehículo.
-                      </p>
-                    </div>
-                  </div>
-                </div>
+                <label className="flex items-start gap-3 p-4 rounded-2xl bg-zinc-900/70 border border-white/10 text-xs text-zinc-200 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={tallerLocationConfirmed}
+                    onChange={(e) => setTallerLocationConfirmed(e.target.checked)}
+                    className="mt-0.5 w-4 h-4 accent-emerald-500 rounded shrink-0"
+                  />
+                  <span>
+                    <strong className="text-white flex items-center gap-1 mb-0.5">
+                      <MapPin className="w-3.5 h-3.5 text-emerald-400" />
+                      Confirmo que llevo el vehículo a su domicilio en {TALLER_SHORT_ADDRESS}
+                    </strong>
+                    Si preferís que vayamos a tu casa, podés cambiarlo arriba sin perder lo elegido.
+                  </span>
+                </label>
               )}
-            </div>
+            </section>
 
-            {/* Checklist de requisitos faltantes si no es válido */}
-            {!canSubmit && (
-              <div className="p-3 bg-amber-500/10 border border-amber-500/20 rounded-xl text-left space-y-1.5 text-xs">
-                <span className="text-amber-400 font-bold uppercase text-[10px] tracking-wider block">
-                  Completá los pasos para confirmar:
-                </span>
-                <div className="flex flex-wrap gap-2 text-[10px]">
-                  <span className={`px-2 py-0.5 rounded-md border font-semibold ${clientName.trim() ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20' : 'bg-red-500/10 text-red-400 border-red-500/20'}`}>
-                    {clientName.trim() ? '✓ Nombre listo' : '✗ Falta tu Nombre'}
-                  </span>
-                  <span className={`px-2 py-0.5 rounded-md border font-semibold ${clientPhone.trim() ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20' : 'bg-red-500/10 text-red-400 border-red-500/20'}`}>
-                    {clientPhone.trim() ? '✓ WhatsApp listo' : '✗ Falta tu Celular'}
-                  </span>
-                  {bookingModalidad === 'taller' ? (
-                    <span className={`px-2 py-0.5 rounded-md border font-semibold ${clientConfirmedLocation ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20' : 'bg-amber-500/10 text-amber-400 border-amber-500/20'}`}>
-                      {clientConfirmedLocation ? '✓ Ubicación confirmada' : '✗ Confirmá Venezuela 1659'}
-                    </span>
-                  ) : (
-                    <>
-                      <span className={`px-2 py-0.5 rounded-md border font-semibold ${domicilioDireccion.trim() ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20' : 'bg-red-500/10 text-red-400 border-red-500/20'}`}>
-                        {domicilioDireccion.trim() ? '✓ Dirección lista' : '✗ Falta Calle y Altura'}
-                      </span>
-                      <span className={`px-2 py-0.5 rounded-md border font-semibold ${domicilioRequisitosConfirmed ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20' : 'bg-amber-500/10 text-amber-400 border-amber-500/20'}`}>
-                        {domicilioRequisitosConfirmed ? '✓ Agua y luz confirmados' : '✗ Confirmá canilla y enchufe'}
-                      </span>
-                    </>
-                  )}
-                </div>
+            {/* Error Banner */}
+            {submitError && (
+              <div
+                role="alert"
+                className="rounded-xl bg-rose-500/15 border border-rose-500/40 p-3.5 text-sm text-rose-200 flex items-start gap-2.5"
+              >
+                <AlertCircle className="w-5 h-5 text-rose-400 shrink-0 mt-0.5" />
+                <span>{submitError}</span>
               </div>
             )}
 
-            {/* Total Summary Card */}
-            <div className="bg-zinc-950/90 border border-emerald-500/30 rounded-2xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-              <div>
-                <span className="text-[10px] uppercase font-bold text-zinc-500 block">Resumen del Turno Express</span>
-                <p className="text-xs text-zinc-200 font-medium mt-0.5">
-                  {activeVehicles.find(v => v.id === vehicle)?.name} • {selectedDateStr ? `${selectedDateStr.split('-')[2]}/${selectedDateStr.split('-')[1]}` : 'Fecha a elegir'} • {selectedTime ? `${selectedTime} hs` : 'Hora a elegir'}
-                </p>
-                <p className="text-xs text-emerald-400 font-bold mt-1">
-                  {selectedServices.length === 0 ? (
-                    <span className="text-amber-400 font-normal">Ningún servicio seleccionado</span>
-                  ) : (
-                    selectedServices.map(id => {
-                      const s = activeServices.find(srv => srv.id === id);
-                      const p = calculatePrice([id], vehicle);
-                      return `${s?.name || id} ($${p.toLocaleString('es-AR')})`;
-                    }).join(' + ')
-                  )}
-                </p>
-                {bookingModalidad === 'domicilio' && (
-                  <p className="text-[11px] text-purple-300 font-semibold mt-1">
-                    🏠 Modalidad A Domicilio: +${(domicilioConfig.extraPrice || 5000).toLocaleString('es-AR')} de viático incluido
-                  </p>
+            {/* Submit Button */}
+            <div className="pt-1">
+              <button
+                type="submit"
+                disabled={isSubmitting}
+                className="w-full py-4 px-5 rounded-2xl bg-emerald-500 hover:bg-emerald-400 disabled:opacity-60 text-zinc-950 font-display font-black text-base uppercase tracking-wide flex items-center justify-center gap-2 transition-colors shadow-lg shadow-emerald-500/20 cursor-pointer"
+              >
+                {isSubmitting ? (
+                  <>
+                    <Loader2 className="w-5 h-5 animate-spin" />
+                    Verificando horario y reservando...
+                  </>
+                ) : (
+                  <>Confirmar turno · {formatARS(pricing.totalPrice)}</>
                 )}
-              </div>
-              <div className="sm:text-right">
-                <span className="text-[10px] uppercase font-bold text-emerald-400 block">Total a Pagar</span>
-                <span className="text-xl sm:text-2xl font-display font-black text-white">
-                  ${currentPrice.toLocaleString('es-AR')}
-                </span>
-              </div>
+              </button>
+              <p className="text-[11px] text-zinc-400 text-center mt-2">
+                Revalidamos el horario al confirmar para evitar turnos duplicados.
+              </p>
             </div>
-
-            {/* Main Submit Button */}
-            <button
-              type="button"
-              onClick={handleConfirmExpressBooking}
-              disabled={!canSubmit}
-              className="w-full bg-emerald-500 hover:bg-emerald-400 disabled:opacity-40 disabled:cursor-not-allowed text-slate-950 font-display font-black italic uppercase tracking-wider py-4 px-6 rounded-2xl text-sm sm:text-base flex items-center justify-center gap-3 shadow-xl shadow-emerald-500/20 transition-all cursor-pointer active:scale-[0.99]"
-            >
-              {isSubmitting ? (
-                <>
-                  <div className="w-5 h-5 border-2 border-slate-950 border-t-transparent rounded-full animate-spin" />
-                  <span>Agendando Turno Express...</span>
-                </>
-              ) : selectedServices.length === 0 ? (
-                <span>Elegí al menos un servicio</span>
-              ) : (
-                <>
-                  <Zap className="w-5 h-5 fill-slate-950" />
-                  <span>CONFIRMAR TURNO EXPRESS ⚡</span>
-                </>
-              )}
-            </button>
-          </div>
-        </section>
-
+          </form>
+        )}
       </main>
 
-      {/* SUCCESS MODAL */}
-      {showSuccessModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-md animate-in fade-in duration-300">
-          <div className="bg-zinc-900 border border-emerald-500/40 rounded-3xl p-6 sm:p-8 max-w-md w-full text-center shadow-2xl relative overflow-hidden">
-            <div className="w-16 h-16 rounded-full bg-emerald-500/20 border border-emerald-500/40 text-emerald-400 flex items-center justify-center mx-auto mb-4">
-              <CheckCircle2 className="w-8 h-8" />
-            </div>
-
-            <span className="text-xs font-black uppercase text-emerald-400 tracking-widest block mb-1">
-              ¡Turno Registrado con Éxito!
-            </span>
-            <h3 className="text-xl font-display font-black italic uppercase text-white mb-2">
-              {bookingModalidad === 'domicilio' ? '¡Voy a tu Domicilio!' : '¡Te espero en Venezuela 1659!'}
-            </h3>
-            <p className="text-xs text-zinc-300 mb-5 leading-relaxed">
-              Tu turno para el <strong className="text-white">{selectedDateStr} a las {selectedTime} hs</strong> quedó agendado. Abrimos WhatsApp para enviarte la confirmación.
-            </p>
-
-            <div className="bg-zinc-950 p-4 rounded-2xl border border-white/10 text-left mb-6 space-y-1 text-xs">
-              <div className="flex justify-between text-zinc-400">
-                <span>Cliente:</span>
-                <strong className="text-white">{clientName}</strong>
+      {/* Compact Mobile-First Floating Total + Siguiente Bar */}
+      {!receipt && selectedServices.length > 0 && (
+        <div className="fixed bottom-3 inset-x-3 z-40 max-w-2xl mx-auto">
+          <div className="rounded-2xl bg-zinc-950/95 border border-emerald-500/40 px-3.5 py-2.5 shadow-[0_10px_30px_rgba(0,0,0,0.85)] flex items-center justify-between gap-3">
+            <div className="min-w-0 leading-tight">
+              <div className="flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider text-zinc-400">
+                <span>Total</span>
+                <span>·</span>
+                <span>{formatDuration(workDurationMinutes)}</span>
+                {modalidad === 'domicilio' && pricing.viatico > 0 && (
+                  <span className="text-emerald-300">· c/ viático</span>
+                )}
               </div>
-              <div className="flex justify-between text-zinc-400">
-                <span>Vehículo:</span>
-                <strong className="text-white">{activeVehicles.find(v => v.id === vehicle)?.name}</strong>
-              </div>
-              <div className="flex justify-between text-zinc-400">
-                <span>Total:</span>
-                <strong className="text-emerald-400">${currentPrice.toLocaleString('es-AR')}</strong>
-              </div>
-              <div className="flex justify-between text-zinc-400">
-                <span>Modalidad:</span>
-                <strong className="text-white text-right">
-                  {bookingModalidad === 'domicilio' 
-                    ? `🏠 A Domicilio (${domicilioDireccion.trim()})` 
-                    : 'Venezuela 1659 (Cipolletti)'}
-                </strong>
+              <div className="text-lg font-display font-black text-emerald-400 leading-tight">
+                {formatARS(pricing.totalPrice)}
               </div>
             </div>
 
-            <div className="space-y-2.5">
-              <button
-                type="button"
-                onClick={() => {
-                  setShowSuccessModal(false);
-                  onBackToHome();
-                }}
-                className="w-full py-3.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-display font-black italic uppercase text-xs tracking-wider transition-all cursor-pointer"
-              >
-                Listo, Volver al Inicio
-              </button>
-            </div>
+            <button
+              type="button"
+              onClick={() => {
+                if (!selectedTime) {
+                  calendarSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                } else {
+                  clientDataSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                }
+              }}
+              className="px-5 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 active:scale-[0.98] text-zinc-950 font-display font-black text-sm uppercase tracking-wide inline-flex items-center gap-1.5 shrink-0 cursor-pointer"
+            >
+              Siguiente
+              <ArrowRight className="w-4 h-4" />
+            </button>
           </div>
         </div>
       )}
     </div>
   );
-}
+};
+export default TurnoExpress;

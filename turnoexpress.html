@@ -1,37 +1,68 @@
 <!doctype html>
-<html lang="es">
+<html lang="es-AR">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <!-- App Icons, Favicons & Home Screen Manifest (iOS & Android) -->
+    <!-- App Icons, Favicons & Home Screen Manifest -->
     <link rel="icon" href="/favicon.ico" sizes="any" />
     <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32x32.png" />
     <link rel="icon" type="image/png" sizes="16x16" href="/favicon-16x16.png" />
     <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
     <link rel="manifest" href="/site.webmanifest" />
-    <meta name="theme-color" content="#000000" />
+    <meta name="theme-color" content="#060606" />
     <meta name="application-name" content="LyS Lavados" />
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black" />
     <meta name="apple-mobile-web-app-title" content="LyS Lavados" />
-    <title>Turno Express ⚡ • LyS Lavados</title>
-    <meta name="description" content="Agendá tu turno de estética automotriz en menos de 30 segundos en LyS Lavados Cipolletti." />
+    <link rel="canonical" href="https://lyslavados.com/turnoexpress" />
 
-    <!-- Rich Link Previews (Open Graph / WhatsApp) -->
-    <meta property="og:title" content="Turno Express ⚡ • LyS Lavados" />
-    <meta name="title" property="og:title" content="Turno Express ⚡ • LyS Lavados" />
-    <meta property="og:description" content="Agendá tu turno de lavado o detailing en 30 segundos." />
-    <meta name="description" property="og:description" content="Agendá tu turno de lavado o detailing en 30 segundos." />
-    <meta property="og:image" content="https://ais-pre-xhi2yqr5a2veqlnfganuuf-12804574784.us-east1.run.app/logo.png" />
+    <!-- Non-blocking Google Fonts (swap) so Turno Express paints immediately on mobile -->
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      rel="stylesheet"
+      href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;600;700;800&family=Outfit:wght@700;800&display=swap"
+      media="print"
+      onload="this.media='all'"
+    />
+    <noscript>
+      <link
+        rel="stylesheet"
+        href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;600;700;800&family=Outfit:wght@700;800&display=swap"
+      />
+    </noscript>
+
+    <title>Turno Express · Lavado a Domicilio en Cipolletti | LyS Lavados</title>
+    <meta
+      name="description"
+      content="Reservá rápido tu turno de lavado o detailing a domicilio en Cipolletti o trayendo tu vehículo a nuestro domicilio (Venezuela 1659). Precios claros y horarios disponibles en tiempo real."
+    />
+
+    <!-- Open Graph (WhatsApp / Social) -->
+    <meta property="og:title" content="Turno Express · LyS Lavados Cipolletti" />
+    <meta
+      property="og:description"
+      content="Elegí a domicilio o traerlo a nuestro domicilio, mirá el total al instante y reservá tu horario disponible en Cipolletti."
+    />
+    <meta property="og:image" content="https://lyslavados.com/og-lys-lavados.jpg" />
+    <meta property="og:image:secure_url" content="https://lyslavados.com/og-lys-lavados.jpg" />
+    <meta property="og:image:type" content="image/jpeg" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:url" content="https://lyslavados.com/turnoexpress" />
     <meta property="og:type" content="website" />
     <meta property="og:site_name" content="LyS Lavados" />
+    <meta property="og:locale" content="es_AR" />
 
-    <!-- AI / LLMs Machine-Readable Knowledge Base Discovery -->
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="Turno Express · LyS Lavados Cipolletti" />
+    <meta name="twitter:description" content="Reservá tu lavado o detailing a domicilio o trayendo tu vehículo a nuestro domicilio en Cipolletti." />
+    <meta name="twitter:image" content="https://lyslavados.com/og-lys-lavados.jpg" />
+
     <link rel="alternate" type="text/markdown" href="/llms.txt" title="LLM Knowledge Base" />
     <link rel="alternate" type="text/markdown" href="/llms-full.txt" title="Full LLM Knowledge Base" />
 
-    <!-- Structured Data (Schema.org) -->
     <script type="application/ld+json">
     {
       "@context": "https://schema.org",
@@ -41,12 +72,13 @@
       "provider": {
         "@type": "AutoRepair",
         "name": "LyS Lavados",
-        "telephone": "+54 9 299 572-8889",
+        "telephone": "+54 9 299 576-0611",
         "address": {
           "@type": "PostalAddress",
           "streetAddress": "Venezuela 1659",
           "addressLocality": "Cipolletti",
           "addressRegion": "Río Negro",
+          "postalCode": "8324",
           "addressCountry": "AR"
         }
       }
@@ -55,6 +87,6 @@
   </head>
   <body>
     <div id="root"></div>
-    <script type="module" src="/src/main.tsx"></script>
+    <script type="module" src="/src/expressMain.tsx"></script>
   </body>
 </html>

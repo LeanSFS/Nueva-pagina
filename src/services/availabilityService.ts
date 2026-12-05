@@ -3,13 +3,26 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import { firestoreService, Booking } from './firestoreService.ts';
+import { firestoreService, Booking, SlotConflictError } from './firestoreService.ts';
+import {
+  AvailabilitySnapshot,
+  BookingModality,
+  TimeSlot,
+  computeCalendarDaysFromSnapshot,
+  computeStartTimesFromSnapshot,
+  generateIdempotencyKey,
+  getArgentinaDate,
+  getArgentinaDateIso,
+  getAvailableStartTimesForDate,
+} from './bookingEngine.ts';
 
-export interface TimeSlot {
-  fecha: string;
-  slots: string[];
-  count?: number;
-}
+export type { AvailabilitySnapshot, TimeSlot };
+export {
+  computeCalendarDaysFromSnapshot,
+  computeStartTimesFromSnapshot,
+  getArgentinaDate,
+  getArgentinaDateIso,
+};
 
 export interface BookingData {
   fecha: string;
@@ -20,199 +33,310 @@ export interface BookingData {
   telefono: string;
   direccion: string;
   blockedSlots?: string[];
-  modalidad?: 'taller' | 'domicilio';
+  modalidad?: BookingModality;
   recargoDomicilio?: number;
   precioTotal?: number;
   indicacionesDomicilio?: string;
   cumpleRequisitosDomicilio?: boolean;
+  idempotencyKey?: string;
 }
 
-// Memory cache for slots
-let memoryCache: TimeSlot[] | null = null;
-let lastFetchTime = 0;
+export interface AtomicBookingResult {
+  ok: boolean;
+  id?: string;
+  booking?: Booking;
+  deduplicated?: boolean;
+  conflict?: boolean;
+  conflictingSlots?: string[];
+  error?: string;
+}
+
+const CACHE_TTL_MS = 25_000; // Shared freshness window across Portada, Cotizador & Express
+const VISIBILITY_REFRESH_MIN_AGE_MS = 25_000;
+const POLL_INTERVAL_MS = 30_000;
+
+let cachedSnapshot: AvailabilitySnapshot | null = null;
+let inFlightRequest: Promise<AvailabilitySnapshot> | null = null;
+let latestRequestSeq = 0;
+
+const listeners = new Set<(snap: AvailabilitySnapshot) => void>();
+let activePollingCount = 0;
+let pollTimer: ReturnType<typeof setInterval> | null = null;
+let visibilityBound = false;
+let lastVisibilityTrigger = 0;
+
+
+
+function getWindowDates(days = 15): { today: Date; todayIso: string; endIso: string; dates: string[] } {
+  const today = getArgentinaDate();
+  const todayIso = getArgentinaDateIso(today);
+  const dates: string[] = [];
+
+  for (let i = 0; i < days; i++) {
+    const d = new Date(today.getFullYear(), today.getMonth(), today.getDate() + i, 12, 0, 0);
+    if (d.getDay() === 0) continue; // Domingo cerrado
+    dates.push(getArgentinaDateIso(d));
+  }
+
+  const endDt = new Date(today.getFullYear(), today.getMonth(), today.getDate() + days - 1, 12, 0, 0);
+  const endIso = getArgentinaDateIso(endDt);
+  return { today, todayIso, endIso, dates };
+}
+
+function notifyListeners(snap: AvailabilitySnapshot) {
+  listeners.forEach((cb) => {
+    try {
+      cb(snap);
+    } catch {}
+  });
+}
 
 /**
- * Gets the current Date object representing exact date/time in Argentina (UTC-3)
+ * Shared availability fetch across Portada, Cotizador, and Turno Express:
+ * - Bounded 15-day window (O(15 days), constant regardless of booking history size)
+ * - Deduplicates concurrent in-flight requests
+ * - Monotonic sequence guard prevents stale responses from overwriting newer ones
+ * - Keeps existing valid slots visible during refresh; surfaces honest errors on initial failure
  */
-export function getArgentinaDate(): Date {
-  const d = new Date();
-  try {
-    const formatter = new Intl.DateTimeFormat('en-US', {
-      timeZone: 'America/Argentina/Buenos_Aires',
-      year: 'numeric',
-      month: 'numeric',
-      day: 'numeric',
-      hour: 'numeric',
-      minute: 'numeric',
-      second: 'numeric',
-      hour12: false
-    });
-    const parts = formatter.formatToParts(d);
-    const getPart = (type: string) => Number(parts.find(p => p.type === type)?.value);
-    
-    return new Date(
-      getPart('year'),
-      getPart('month') - 1,
-      getPart('day'),
-      getPart('hour'),
-      getPart('minute'),
-      getPart('second')
-    );
-  } catch (e) {
-    console.warn('Error formatting Argentina date, using local date:', e);
-    return d;
+export async function fetchAvailabilitySnapshot(forceRefresh = false): Promise<AvailabilitySnapshot> {
+  const now = Date.now();
+
+  if (!forceRefresh && cachedSnapshot && cachedSnapshot.ok && now - cachedSnapshot.fetchedAt < CACHE_TTL_MS) {
+    return cachedSnapshot;
+  }
+
+  // Deduplicate concurrent calls (e.g. Portada + Cotizador + Express asking for same 15-day window)
+  if (inFlightRequest) {
+    return inFlightRequest;
+  }
+
+  const mySeq = ++latestRequestSeq;
+
+  const task = (async (): Promise<AvailabilitySnapshot> => {
+    try {
+      const { today, todayIso, endIso, dates } = getWindowDates(15);
+      const takenList = await firestoreService.getPublicTakenSlots(todayIso, endIso);
+
+      // Discard stale response if a newer refresh already started/finished
+      if (mySeq < latestRequestSeq && cachedSnapshot && cachedSnapshot.ok) {
+        return cachedSnapshot;
+      }
+
+      const busyByDate: Record<string, string[]> = {};
+      for (const ts of takenList) {
+        if (!ts?.fecha || !ts?.hora) continue;
+        if (!busyByDate[ts.fecha]) busyByDate[ts.fecha] = [];
+        if (!busyByDate[ts.fecha].includes(ts.hora)) {
+          busyByDate[ts.fecha].push(ts.hora);
+        }
+      }
+
+      const slotsResult: TimeSlot[] = dates.map((fechaStr) => {
+        const busyHours = busyByDate[fechaStr] || [];
+        // Base 60-min taller slots for general overview (components compute exact duration+buffer via engine)
+        const baseFree = getAvailableStartTimesForDate({
+          dateIso: fechaStr,
+          busyHours,
+          workDurationMinutes: 60,
+          modalidad: 'taller',
+          nowArgentina: today,
+          todayIso,
+        });
+        return {
+          fecha: fechaStr,
+          slots: baseFree,
+          busyHours,
+          count: baseFree.length,
+        };
+      });
+
+      const snap: AvailabilitySnapshot = {
+        ok: true,
+        slots: slotsResult,
+        busyByDate,
+        fetchedAt: Date.now(),
+        error: null,
+        stale: false,
+      };
+      cachedSnapshot = snap;
+      notifyListeners(snap);
+      return snap;
+    } catch (error) {
+      const errMsg =
+        error instanceof Error
+          ? error.message
+          : 'No pudimos actualizar los horarios. Revisá tu conexión e intentá de nuevo.';
+
+      // If we ALREADY have valid loaded slots, keep them visible while indicating stale refresh
+      if (cachedSnapshot && cachedSnapshot.ok) {
+        const preserved: AvailabilitySnapshot = {
+          ...cachedSnapshot,
+          stale: true,
+          error: errMsg,
+        };
+        notifyListeners(preserved);
+        return preserved;
+      }
+
+      // First load failed -> NEVER turn error into "todo libre" or "no hay turnos"
+      const failedSnap: AvailabilitySnapshot = {
+        ok: false,
+        slots: [],
+        busyByDate: {},
+        fetchedAt: 0,
+        error: errMsg,
+        stale: false,
+      };
+      notifyListeners(failedSnap);
+      return failedSnap;
+    } finally {
+      inFlightRequest = null;
+    }
+  })();
+
+  inFlightRequest = task;
+  return task;
+}
+
+/**
+ * Legacy-compatible helper returning TimeSlot[].
+ */
+export async function fetchSlots(forceRefresh = false): Promise<TimeSlot[]> {
+  const snap = await fetchAvailabilitySnapshot(forceRefresh);
+  return snap.slots;
+}
+
+export function getCachedAvailabilitySnapshot(): AvailabilitySnapshot | null {
+  return cachedSnapshot;
+}
+
+
+
+function handleVisibilityOrFocus() {
+  if (typeof document === 'undefined' || document.visibilityState !== 'visible') return;
+  if (activePollingCount <= 0) return;
+
+  const now = Date.now();
+  // Coalesce visibilitychange + focus firing together when returning from WhatsApp
+  if (now - lastVisibilityTrigger < 2000) return;
+  lastVisibilityTrigger = now;
+
+  // Only refresh if data is stale (>25s) or missing — never spam network on brief app switch
+  if (!cachedSnapshot || !cachedSnapshot.ok || now - cachedSnapshot.fetchedAt >= VISIBILITY_REFRESH_MIN_AGE_MS) {
+    fetchAvailabilitySnapshot(true).catch(() => null);
   }
 }
 
-export async function fetchSlots(forceRefresh = false): Promise<TimeSlot[]> {
-  const cacheDuration = 10000; // 10 seconds short-live client cache, fast response times
-  const nowTime = Date.now();
+function ensurePollingStarted() {
+  if (typeof window === 'undefined') return;
+  if (!visibilityBound) {
+    document.addEventListener('visibilitychange', handleVisibilityOrFocus);
+    window.addEventListener('focus', handleVisibilityOrFocus);
+    visibilityBound = true;
+  }
+  if (!pollTimer) {
+    pollTimer = setInterval(() => {
+      // Strictly pause periodic refresh when tab is hidden (e.g. user is in WhatsApp)
+      if (typeof document !== 'undefined' && document.visibilityState !== 'visible') return;
+      if (activePollingCount <= 0) return;
+      fetchAvailabilitySnapshot(true).catch(() => null);
+    }, POLL_INTERVAL_MS);
+  }
+}
 
-  if (!forceRefresh && memoryCache && (nowTime - lastFetchTime < cacheDuration)) {
-    return memoryCache;
+function stopPollingIfIdle() {
+  if (activePollingCount > 0) return;
+  if (pollTimer) {
+    clearInterval(pollTimer);
+    pollTimer = null;
+  }
+  if (visibilityBound && typeof window !== 'undefined') {
+    document.removeEventListener('visibilitychange', handleVisibilityOrFocus);
+    window.removeEventListener('focus', handleVisibilityOrFocus);
+    visibilityBound = false;
+  }
+}
+
+/**
+ * Subscribe a component to shared availability snapshots with optional smart visibility-aware polling.
+ */
+export function subscribeAvailability(
+  onUpdate: (snap: AvailabilitySnapshot) => void,
+  options?: { enablePolling?: boolean; immediateFetch?: boolean }
+): () => void {
+  listeners.add(onUpdate);
+  if (cachedSnapshot) {
+    onUpdate(cachedSnapshot);
+  }
+  const polling = Boolean(options?.enablePolling);
+  if (polling) {
+    activePollingCount++;
+    ensurePollingStarted();
+  }
+  if (options?.immediateFetch !== false) {
+    fetchAvailabilitySnapshot(false).catch(() => null);
   }
 
-  try {
-    // 1. Get taken / blocked slots from Firestore
-    const takenList = await firestoreService.getPublicTakenSlots();
-    
-    // Create query lookup map by date: fecha -> Set<HH:MM>
-    const busyByDate = new Map<string, string[]>();
-    takenList.forEach(ts => {
-      const list = busyByDate.get(ts.fecha) || [];
-      if (!list.includes(ts.hora)) {
-        list.push(ts.hora);
-      }
-      busyByDate.set(ts.fecha, list);
-    });
-
-    const toMins = (timeStr: string) => {
-      const [h, m] = timeStr.split(':').map(Number);
-      return h * 60 + (m || 0);
-    };
-
-    const slotsResult: TimeSlot[] = [];
-
-    // 2. Generate slots for the next 14 days based on Argentina time
-    const today = getArgentinaDate();
-    
-    // Extract today's date parts for safe comparison
-    const tYear = today.getFullYear();
-    const tMonth = String(today.getMonth() + 1).padStart(2, '0');
-    const tDay = String(today.getDate()).padStart(2, '0');
-    const todayStr = `${tYear}-${tMonth}-${tDay}`;
-
-    for (let i = 0; i < 14; i++) {
-      const d = new Date(today);
-      d.setDate(today.getDate() + i);
-
-      const dayOfWeek = d.getDay();
-      // Domingo cerrado
-      if (dayOfWeek === 0) {
-        continue;
-      }
-
-      const year = d.getFullYear();
-      const month = String(d.getMonth() + 1).padStart(2, '0');
-      const day = String(d.getDate()).padStart(2, '0');
-      const fechaStr = `${year}-${month}-${day}`;
-      const isToday = fechaStr === todayStr;
-
-      // HORARIO UNIFICADO DE VERANO (bloques de 2hs, corte por calor 13:30 a 17:00)
-      // Lunes: desde mediodía (11:30, 17:00, 19:00)
-      // Martes a Sábado: unificado (07:30, 09:30, 11:30, 17:00, 19:00)
-      const dTimes: string[] =
-        dayOfWeek === 1
-          ? ['11:30', '17:00', '19:00']
-          : ['07:30', '09:30', '11:30', '17:00', '19:00'];
-
-      const dayBusyHours = busyByDate.get(fechaStr) || [];
-
-      // Filter possible slots checking if they are busy (exact match or legacy overlap) or in the past
-      const availableSlots = dTimes.filter(time => {
-        // If it's today in Argentina, hide slots that have already passed or are too close
-        if (isToday) {
-          const [hour, minute] = time.split(':').map(Number);
-          const currentHour = today.getHours();
-          const currentMinute = today.getMinutes();
-          const slotTotalMins = hour * 60 + minute;
-          const nowTotalMins = currentHour * 60 + currentMinute;
-
-          // Require at least 30 minutes in advance to book today
-          if (slotTotalMins <= nowTotalMins + 30) {
-            return false;
-          }
-        }
-
-        // Exact block match
-        if (dayBusyHours.includes(time)) {
-          return false;
-        }
-
-        // Protect against overlapping any existing legacy booking on this date
-        // Each unified block covers [blockStart, blockStart + 120)
-        // A legacy slot occupies at least [busyStart, busyStart + 60)
-        const blockStart = toMins(time);
-        const blockEnd = blockStart + 120;
-        const hasOverlap = dayBusyHours.some(busyTime => {
-          const busyStart = toMins(busyTime);
-          const busyEnd = busyStart + 60;
-          return busyStart < blockEnd && busyEnd > blockStart;
-        });
-
-        return !hasOverlap;
-      });
-
-      slotsResult.push({
-        fecha: fechaStr,
-        slots: availableSlots,
-        count: availableSlots.length
-      });
+  return () => {
+    listeners.delete(onUpdate);
+    if (polling) {
+      activePollingCount = Math.max(0, activePollingCount - 1);
+      stopPollingIfIdle();
     }
-
-    memoryCache = slotsResult;
-    lastFetchTime = nowTime;
-    return slotsResult;
-
-  } catch (error) {
-    console.error('Error computing available slots via Firestore:', error);
-    return [];
-  }
+  };
 }
 
 export function clearCache() {
-  memoryCache = null;
-  lastFetchTime = 0;
+  cachedSnapshot = null;
+  latestRequestSeq++;
 }
 
-export async function createBooking(data: BookingData): Promise<{ ok: boolean; id?: string; error?: string }> {
+/**
+ * Atomic booking submission with server/Firestore revalidation and idempotency.
+ */
+export async function createBooking(data: BookingData): Promise<AtomicBookingResult> {
+  const idempotencyKey = data.idempotencyKey || generateIdempotencyKey();
   try {
-    const bookingId = `book_${Date.now()}_${Math.floor(Math.random() * 1000)}`;
-    const newBooking: Booking = {
-      id: bookingId,
-      fecha: data.fecha,
-      hora: data.hora,
-      tipo: data.tipo,
-      servicio: data.servicio,
-      nombre: data.nombre,
-      telefono: data.telefono,
-      direccion: data.direccion,
-      estado: 'pendiente',
-      blockedSlots: data.blockedSlots,
-      modalidad: data.modalidad || 'taller',
-      recargoDomicilio: data.recargoDomicilio,
-      precioTotal: data.precioTotal,
-      indicacionesDomicilio: data.indicacionesDomicilio,
-      cumpleRequisitosDomicilio: data.cumpleRequisitosDomicilio
-    };
+    const { booking, deduplicated } = await firestoreService.createBookingAtomic(
+      {
+        fecha: data.fecha,
+        hora: data.hora,
+        tipo: data.tipo,
+        servicio: data.servicio,
+        nombre: data.nombre,
+        telefono: data.telefono,
+        direccion: data.direccion,
+        estado: 'pendiente',
+        blockedSlots: data.blockedSlots,
+        modalidad: data.modalidad || 'taller',
+        recargoDomicilio: typeof data.recargoDomicilio === 'number' ? data.recargoDomicilio : 0,
+        precioTotal: typeof data.precioTotal === 'number' ? data.precioTotal : 0,
+        indicacionesDomicilio: data.indicacionesDomicilio,
+        cumpleRequisitosDomicilio: data.cumpleRequisitosDomicilio,
+      },
+      { idempotencyKey, isBlocked: false }
+    );
 
-    // Commit to Firestore (creates booking and blocks slot atomically)
-    await firestoreService.createBooking(newBooking, false);
     clearCache();
+    // Trigger quiet background refresh so all open views update immediately
+    fetchAvailabilitySnapshot(true).catch(() => null);
 
-    return { ok: true, id: bookingId };
-  } catch (error) {
-    console.error('Error reserving booking via Firestore:', error);
-    return { ok: false, error: error instanceof Error ? error.message : 'Error al guardar reserva' };
+    return { ok: true, id: booking.id, booking, deduplicated };
+  } catch (error: any) {
+    if (error instanceof SlotConflictError || error?.code === 'SLOT_CONFLICT') {
+      clearCache();
+      await fetchAvailabilitySnapshot(true).catch(() => null);
+      return {
+        ok: false,
+        conflict: true,
+        conflictingSlots: error.conflictingSlots || data.blockedSlots || [data.hora],
+        error: error.message || 'Ese horario acaba de ser reservado. Elegí otro disponible.',
+      };
+    }
+
+    return {
+      ok: false,
+      error: error instanceof Error ? error.message : 'Error de conexión al guardar la reserva. Intentá nuevamente.',
+    };
   }
 }

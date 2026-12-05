@@ -7,6 +7,7 @@ import { ArcaService } from "./server/arcaService.ts";
 import * as PushService from "./server/pushService.ts";
 
 import fs from "fs";
+import zlib from "zlib";
 
 dotenv.config();
 
@@ -17,10 +18,88 @@ const PORT = process.env.PORT ? parseInt(process.env.PORT, 10) : 3000;
 app.use((req, res, next) => {
   res.header("Access-Control-Allow-Origin", "*");
   res.header("Access-Control-Allow-Methods", "GET, POST, PUT, DELETE, OPTIONS");
-  res.header("Access-Control-Allow-Headers", "Origin, X-Requested-With, Content-Type, Accept, Authorization");
+  res.header("Access-Control-Allow-Headers", "Origin, X-Requested-With, Content-Type, Accept, Authorization, X-Idempotency-Key");
   if (req.method === "OPTIONS") {
     return res.sendStatus(200);
   }
+  next();
+});
+
+// In-memory cache for compressed immutable hashed assets in production
+const compressedAssetCache = new Map<string, Buffer>();
+
+// Lightweight native gzip/brotli compression for text, JS, CSS, HTML & JSON payloads
+app.use((req, res, next) => {
+  const acceptEnc = String(req.headers["accept-encoding"] || "");
+  const supportsBr = acceptEnc.includes("br");
+  const supportsGzip = acceptEnc.includes("gzip");
+  if (!supportsBr && !supportsGzip) return next();
+
+  const origSend = res.send.bind(res);
+
+  const shouldCompress = (contentType: string, size: number) =>
+    size >= 1024 &&
+    /(text\/|javascript|json|xml|svg\+xml|manifest)/i.test(contentType);
+
+  res.json = (body: any) => {
+    const str = JSON.stringify(body);
+    const buf = Buffer.from(str, "utf-8");
+    res.setHeader("Content-Type", "application/json; charset=utf-8");
+    if (!shouldCompress("application/json", buf.length)) {
+      res.setHeader("Content-Length", String(buf.length));
+      return origSend(buf);
+    }
+    res.setHeader("Vary", "Accept-Encoding");
+    if (supportsBr) {
+      const out = zlib.brotliCompressSync(buf, { params: { [zlib.constants.BROTLI_PARAM_QUALITY]: 4 } });
+      res.setHeader("Content-Encoding", "br");
+      res.setHeader("Content-Length", String(out.length));
+      return res.end(out);
+    }
+    const out = zlib.gzipSync(buf, { level: 6 });
+    res.setHeader("Content-Encoding", "gzip");
+    res.setHeader("Content-Length", String(out.length));
+    return res.end(out);
+  };
+
+  // Serve compressed static files in production
+  const origSendFile = res.sendFile.bind(res);
+  (res as any).sendCompressedFile = (filePath: string, contentType: string, cacheControl?: string) => {
+    try {
+      const isImmutable = Boolean(cacheControl && cacheControl.includes("immutable"));
+      const enc = supportsBr ? "br" : "gzip";
+      const cacheKey = `${enc}:${filePath}`;
+      res.setHeader("Content-Type", contentType);
+      if (cacheControl) res.setHeader("Cache-Control", cacheControl);
+
+      if (isImmutable && compressedAssetCache.has(cacheKey)) {
+        const cached = compressedAssetCache.get(cacheKey)!;
+        res.setHeader("Vary", "Accept-Encoding");
+        res.setHeader("Content-Encoding", enc);
+        res.setHeader("Content-Length", String(cached.length));
+        return res.end(cached);
+      }
+
+      const buf = fs.readFileSync(filePath);
+      if (shouldCompress(contentType, buf.length)) {
+        res.setHeader("Vary", "Accept-Encoding");
+        const out = supportsBr
+          ? zlib.brotliCompressSync(buf, { params: { [zlib.constants.BROTLI_PARAM_QUALITY]: 4 } })
+          : zlib.gzipSync(buf, { level: 6 });
+        if (isImmutable && compressedAssetCache.size < 100) {
+          compressedAssetCache.set(cacheKey, out);
+        }
+        res.setHeader("Content-Encoding", enc);
+        res.setHeader("Content-Length", String(out.length));
+        return res.end(out);
+      }
+      res.setHeader("Content-Length", String(buf.length));
+      return res.end(buf);
+    } catch {
+      return origSendFile(filePath);
+    }
+  };
+
   next();
 });
 
@@ -274,32 +353,91 @@ app.get("/api/bookings/deleted", (_req, res) => {
   return res.json(getServerDeletedBookingIds());
 });
 
-app.get("/api/taken_slots", (_req, res) => {
-  return res.json(getServerTakenSlots());
+app.get("/api/taken_slots", (req, res) => {
+  const from = typeof req.query.from === "string" && /^\d{4}-\d{2}-\d{2}$/.test(req.query.from) ? req.query.from : null;
+  const to = typeof req.query.to === "string" && /^\d{4}-\d{2}-\d{2}$/.test(req.query.to) ? req.query.to : null;
+  let slots = getServerTakenSlots();
+  if (from) slots = slots.filter(s => s.fecha >= from);
+  if (to) slots = slots.filter(s => s.fecha <= to);
+  return res.json(slots);
 });
 
 app.post("/api/bookings", (req, res) => {
-  const booking: ServerBooking = req.body;
+  const booking: ServerBooking & { idempotencyKey?: string; atomic?: boolean; modalidad?: string; recargoDomicilio?: number; precioTotal?: number } = req.body;
   if (!booking || !booking.id || !booking.fecha || !booking.hora) {
-    return res.status(400).json({ error: "Invalid booking data: id, fecha, hora required" });
+    return res.status(400).json({ ok: false, error: "Datos de reserva inválidos: id, fecha y hora son obligatorios." });
   }
-  const isBlocked = Boolean(req.body.isBlocked);
-  const bookings = getServerBookings();
-  const existingIdx = bookings.findIndex(b => b.id === booking.id);
-  const isNewRecord = existingIdx < 0;
-  if (existingIdx >= 0) {
-    bookings[existingIdx] = { ...bookings[existingIdx], ...booking };
-  } else {
-    bookings.push({ ...booking, createdAt: booking.createdAt || new Date().toISOString() });
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(booking.fecha) || !/^\d{2}:\d{2}$/.test(booking.hora)) {
+    return res.status(400).json({ ok: false, error: "Formato de fecha u hora inválido." });
   }
-  saveServerBookings(bookings);
 
-  // Synchronize taken_slots
+  const isBlocked = Boolean(req.body.isBlocked);
+  const isAtomic = Boolean(req.body.atomic);
+  const idempotencyKey = String(req.headers["x-idempotency-key"] || booking.idempotencyKey || "").trim();
+
+  const bookings = getServerBookings();
+  const existingById = bookings.find(b => b.id === booking.id);
+  const existingByKey = idempotencyKey
+    ? bookings.find((b: any) => b.idempotencyKey && b.idempotencyKey === idempotencyKey)
+    : undefined;
+  const existingMatch = existingById || existingByKey;
+
+  // Idempotency: repeated submission / double-tap returns the exact same reservation without duplicating
+  if (isAtomic && existingMatch) {
+    return res.json({ success: true, ok: true, id: existingMatch.id, booking: existingMatch, deduplicated: true });
+  }
+
   const hoursToBlock = booking.blockedSlots && booking.blockedSlots.length > 0
     ? booking.blockedSlots
     : [booking.hora];
-  
+
   const takenSlots = getServerTakenSlots();
+
+  // Atomic slot conflict check before writing (prevents double-booking the same slot)
+  if (isAtomic && !isBlocked) {
+    const conflictingSlots: string[] = [];
+    for (const h of hoursToBlock) {
+      const sId = `${booking.fecha}_${h}`;
+      if (takenSlots.some(s => s.id === sId)) {
+        conflictingSlots.push(h);
+      }
+    }
+    if (conflictingSlots.length > 0) {
+      return res.status(409).json({
+        success: false,
+        ok: false,
+        code: "SLOT_CONFLICT",
+        conflictingSlots,
+        message: "Ese horario acaba de ser reservado por otra persona. Elegí otro horario disponible."
+      });
+    }
+  }
+
+  const existingIdx = bookings.findIndex(b => b.id === booking.id);
+  const isNewRecord = existingIdx < 0;
+  const normalizedBooking: any = {
+    ...booking,
+    modalidad: booking.modalidad === "domicilio" ? "domicilio" : "taller",
+    recargoDomicilio: typeof booking.recargoDomicilio === "number" && Number.isFinite(booking.recargoDomicilio)
+      ? Math.max(0, Math.round(booking.recargoDomicilio))
+      : 0,
+    ...(typeof booking.precioTotal === "number" && Number.isFinite(booking.precioTotal)
+      ? { precioTotal: Math.max(0, Math.round(booking.precioTotal)) }
+      : {}),
+    ...(idempotencyKey ? { idempotencyKey } : {}),
+    blockedSlots: hoursToBlock,
+    createdAt: booking.createdAt || new Date().toISOString(),
+  };
+  delete normalizedBooking.atomic;
+
+  if (existingIdx >= 0) {
+    bookings[existingIdx] = { ...bookings[existingIdx], ...normalizedBooking };
+  } else {
+    bookings.push(normalizedBooking);
+  }
+  saveServerBookings(bookings);
+
+  // Synchronize taken_slots atomically
   for (const h of hoursToBlock) {
     const sId = `${booking.fecha}_${h}`;
     const slotIdx = takenSlots.findIndex(s => s.id === sId);
@@ -317,7 +455,7 @@ app.post("/api/bookings", (req, res) => {
   }
   saveServerTakenSlots(takenSlots);
 
-  // Clear any stale unblock overrides for this booking's date/slots so re-blocking works cleanly
+  // Clear any stale unblock overrides for this booking's date/slots
   const currentOverrides = getScheduleOverrides();
   const bookedSlotKeys = new Set(hoursToBlock.map((h: string) => `${booking.fecha}_${h}`));
   const nextUnblockedDays = currentOverrides.unblockedDays.filter(d => d !== booking.fecha);
@@ -338,12 +476,12 @@ app.post("/api/bookings", (req, res) => {
     saveServerDeletedBookingIds(deletedIds.filter(id => id !== booking.id));
   }
 
-  // Trigger instant admin Web Push on brand-new real client bookings
+  // Trigger instant admin Web Push asynchronously (failures never break or roll back saved booking)
   if (isNewRecord && !isBlocked) {
-    PushService.notifyNewBooking(booking).catch(() => null);
+    PushService.notifyNewBooking(normalizedBooking).catch(() => null);
   }
 
-  return res.json({ success: true, booking });
+  return res.json({ success: true, ok: true, id: normalizedBooking.id, booking: normalizedBooking, deduplicated: false });
 });
 
 app.delete("/api/bookings/:id", (req, res) => {
@@ -992,19 +1130,29 @@ app.get("/sitemap.xml", (req, res) => {
   res.sendFile(filePath);
 });
 
-// JSON Knowledge base for AI Search / Agents
-app.get("/api/knowledge", (req, res) => {
+// JSON Knowledge base for AI Search / Agents (unified with current LyS modalities & catalog)
+app.get("/api/knowledge", (_req, res) => {
   res.json({
-    business_name: "LyS Lavados • Estética Vehicular de Autor",
-    tagline: "Detailing artesanal y cuidado meticuloso en Cipolletti",
-    address: {
-      street: "Venezuela 1659",
-      city: "Cipolletti",
-      province: "Río Negro",
-      country: "Argentina",
-      postal_code: "8324",
-      at_home_service: false,
-      note: "No realizamos servicios a domicilio; todos los trabajos se realizan en taller particular equipado en Venezuela 1659."
+    business_name: "LyS Lavados",
+    tagline: "Lavado y detailing a domicilio en Cipolletti",
+    whatsapp: "+54 9 299 576-0611",
+    modalities: {
+      domicilio: {
+        enabled: true,
+        coverage: "Cipolletti, Río Negro",
+        requirements: "Llevamos nuestras máquinas, hidrolavadora y productos profesionales. El cliente solo necesita canilla de agua y enchufe cerca del vehículo.",
+        note: "El viático se muestra desglosado al cotizar (puede estar bonificado a $0 según promoción o abono vigente)."
+      },
+      nuestro_domicilio: {
+        enabled: true,
+        address: "Venezuela 1659, Cipolletti, Río Negro, Argentina",
+        postal_code: "8324"
+      }
+    },
+    schedule: {
+      monday: "11:30 a 13:30 y 17:00 a 21:00",
+      tuesday_to_saturday: "07:30 a 13:30 y 17:00 a 21:00",
+      sunday: "Cerrado"
     },
     booking_url: "https://lyslavados.com/turnoexpress",
     website: "https://lyslavados.com",
@@ -1017,44 +1165,48 @@ app.get("/api/knowledge", (req, res) => {
       {
         id: "lavado_exterior",
         name: "Lavado Exterior",
-        description: "Lavado artesanal con espuma pH neutro, llantas, pasaruedas, secado técnico sin rayas y sellador hidrofóbico.",
-        duration_minutes: 90,
-        prices_ars: { auto: 20000, suv: 25000, pickup: 35000 }
+        description: "Lavado manual con espuma activa pH neutro, llantas, pasaruedas, secado técnico sin rayas y cera hidrofóbica.",
+        duration_minutes: 60,
+        prices_ars: { auto: 20000, suv: 25000, pickup: 30000 }
       },
       {
         id: "detallado_interior",
         name: "Detallado Interior",
-        description: "Aspirado profundo, pincelado de ventilaciones y consola, protector UV sin siliconas grasosas.",
-        duration_minutes: 90,
-        prices_ars: { auto: 20000, suv: 25000, pickup: 30000 }
+        description: "Aspirado profundo, pincelado de ventilaciones y consola, protector UV sin siliconas grasosas y vidrios.",
+        duration_minutes: 60,
+        prices_ars: { auto: 25000, suv: 30000, pickup: 30000 }
       },
       {
         id: "limpieza_techo",
         name: "Limpieza de Techo",
-        description: "Remoción de manchas con espuma seca cuidando el adhesivo original.",
-        duration_minutes: 60,
-        prices_ars: { auto: 10000, suv: 12000, pickup: 15000 }
+        description: "Remoción manual de manchas y hollín con espuma seca cuidando el adhesivo original.",
+        duration_minutes: 45,
+        prices_ars: { auto: 15000, suv: 15000, pickup: 15000 }
       },
       {
         id: "tapizados_tela",
-        name: "Limpieza de Tapizados de Tela",
-        description: "Inyección y extracción profunda de manchas, suciedad y desinfección total de butacas.",
-        duration_minutes: 90,
-        prices_ars: { auto: 40000, suv: 45000, pickup: 50000 }
+        name: "Tapizados de Tela",
+        description: "Inyección y extracción profunda de manchas, ácaros y olores en butacas de tela.",
+        duration_minutes: 180,
+        prices_ars: { auto: 60000, suv: 60000, pickup: 60000 }
       },
       {
         id: "tapizados_cuero",
-        name: "Tratamiento de Cuero",
-        description: "Limpieza suave y nutrición humectante contra grietas y resequedad.",
-        duration_minutes: 60,
+        name: "Tapizados de Cuero",
+        description: "Limpieza suave y nutrición humectante mate contra grietas y resequedad.",
+        duration_minutes: 45,
         prices_ars: { auto: 30000, suv: 30000, pickup: 30000 }
       }
     ],
     packs: [
-      { id: "full", name: "Pack Full", includes: ["Lavado Exterior", "Detallado Interior"] },
-      { id: "interior_tela", name: "Pack Interior Tela", includes: ["Detallado Interior", "Limpieza de Techo", "Tapizados de Tela"] },
-      { id: "interior_cuero", name: "Pack Interior Cuero", includes: ["Detallado Interior", "Limpieza de Techo", "Tratamiento de Cuero"] }
-    ]
+      { id: "full", name: "Lavado Full (Exterior + Interior)", duration_minutes: 120, includes: ["Lavado Exterior", "Detallado Interior"] },
+      { id: "interior_tela", name: "Interior Completo de Tela", duration_minutes: 285, includes: ["Detallado Interior", "Limpieza de Techo", "Tapizados de Tela"] },
+      { id: "interior_cuero", name: "Interior Completo de Cuero", duration_minutes: 150, includes: ["Detallado Interior", "Limpieza de Techo", "Tapizados de Cuero"] }
+    ],
+    abono_mensual: {
+      description: "2 visitas mensuales a domicilio en Cipolletti (1 Lavado Full + 1 Mantenimiento Exterior quincenal) con viáticos bonificados.",
+      prices_ars: { auto: 60000, suv: 70000, pickup: 80000 }
+    }
   });
 });
 
@@ -1264,9 +1416,50 @@ async function setupServer() {
     app.use(vite.middlewares);
   } else {
     const distPath = path.join(process.cwd(), "dist");
-    app.use(express.static(distPath));
-    app.get("*", (req, res) => {
-      res.sendFile(path.join(distPath, "index.html"));
+    const mimeByExt: Record<string, string> = {
+      ".js": "application/javascript; charset=utf-8",
+      ".css": "text/css; charset=utf-8",
+      ".html": "text/html; charset=utf-8",
+      ".json": "application/json; charset=utf-8",
+      ".svg": "image/svg+xml",
+      ".txt": "text/plain; charset=utf-8",
+      ".xml": "application/xml; charset=utf-8",
+      ".webmanifest": "application/manifest+json; charset=utf-8",
+    };
+
+    // Serve compressed JS/CSS/HTML/SVG/JSON from dist with strong caching on hashed assets
+    app.use((req, res, next) => {
+      if (req.method !== "GET" || req.path.startsWith("/api/")) return next();
+      const rel = req.path === "/" ? "index.html" : req.path.replace(/^\/+/, "");
+      const candidate = path.resolve(distPath, rel);
+      if (!candidate.startsWith(distPath)) return next();
+      const ext = path.extname(candidate).toLowerCase();
+      if (mimeByExt[ext] && fs.existsSync(candidate) && fs.statSync(candidate).isFile()) {
+        const isHashedAsset = rel.startsWith("assets/");
+        const cache = isHashedAsset ? "public, max-age=31536000, immutable" : "public, max-age=300";
+        return (res as any).sendCompressedFile
+          ? (res as any).sendCompressedFile(candidate, mimeByExt[ext], cache)
+          : res.sendFile(candidate);
+      }
+      next();
+    });
+
+    app.use(express.static(distPath, { maxAge: "7d" }));
+
+    // Dedicated lightweight entry for /turnoexpress
+    app.get(["/turnoexpress", "/turnoexpress/"], (_req, res) => {
+      const expressHtml = path.join(distPath, "turnoexpress.html");
+      const target = fs.existsSync(expressHtml) ? expressHtml : path.join(distPath, "index.html");
+      return (res as any).sendCompressedFile
+        ? (res as any).sendCompressedFile(target, "text/html; charset=utf-8", "no-cache")
+        : res.sendFile(target);
+    });
+
+    app.get("*", (_req, res) => {
+      const indexHtml = path.join(distPath, "index.html");
+      return (res as any).sendCompressedFile
+        ? (res as any).sendCompressedFile(indexHtml, "text/html; charset=utf-8", "no-cache")
+        : res.sendFile(indexHtml);
     });
   }
 

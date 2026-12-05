@@ -233,19 +233,16 @@ export const GoogleReviewsCarousel: React.FC = () => {
   };
 
   return (
-    <section className="mt-20 pb-20 relative">
+    <section className="mt-12 md:mt-16 pb-4 relative">
       {/* Background ambient lighting */}
       <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-full max-w-5xl h-96 bg-emerald-500/[0.03] blur-3xl rounded-full pointer-events-none" />
 
       {/* Header section with kicker */}
-      <div className="flex flex-col md:flex-row md:items-end justify-between gap-6 mb-10">
+      <div className="flex flex-col md:flex-row md:items-end justify-between gap-6 mb-8">
         <div>
-          <div className="flex items-center gap-2 mb-2">
-            <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
-            <span className="text-[10px] sm:text-xs font-black uppercase tracking-[0.25em] text-emerald-400/90">
-              Prueba Social Verificada
-            </span>
-          </div>
+          <span className="block mb-2 text-[10px] sm:text-xs font-black uppercase tracking-[0.25em] text-emerald-400/90">
+            Prueba Social Verificada
+          </span>
           <h2 className="text-3xl sm:text-5xl font-display font-black text-white tracking-tight">
             Opiniones en <span className="text-emerald-400">Google Maps</span>
           </h2>

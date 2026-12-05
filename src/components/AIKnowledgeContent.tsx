@@ -1,60 +1,42 @@
 import React from 'react';
 
 /**
- * AIKnowledgeContent
- * Visually hidden semantic content for Search Engine Crawlers & AI Assistants (ChatGPT, Perplexity, Gemini, Claude).
- * Rendered with absolute zero visual interference on the UI.
+ * Semantic sr-only knowledge block kept strictly synchronized with LyS Lavados live modalities & catalog.
  */
 export const AIKnowledgeContent: React.FC = () => {
   return (
-    <div 
-      style={{
-        position: 'absolute',
-        width: '1px',
-        height: '1px',
-        padding: 0,
-        margin: '-1px',
-        overflow: 'hidden',
-        clip: 'rect(0, 0, 0, 0)',
-        whiteSpace: 'nowrap',
-        borderWidth: 0,
-        pointerEvents: 'none',
-      }}
-      aria-hidden="true"
-      data-nosnippet="false"
+    <aside
+      aria-label="Información comercial de LyS Lavados"
+      className="sr-only"
+      itemScope
+      itemType="https://schema.org/AutoRepair"
     >
-      <article itemScope itemType="https://schema.org/AutoRepair">
-        <h1 itemProp="name">LyS Lavados • Estética Vehicular de Autor en Cipolletti</h1>
-        <p itemProp="description">
-          Lavadero de autos, estética automotriz y detailing artesanal en Cipolletti, Río Negro. 
-          Especialistas en lavado exterior Snow Foam sin rayas, detallado de interiores, limpieza de tapizados y nutrición de cuero.
-        </p>
+      <h2 itemProp="name">LyS Lavados — Lavado y detailing a domicilio en Cipolletti</h2>
+      <p itemProp="description">
+        Lavado artesanal y detailing vehicular a domicilio en Cipolletti (llevamos nuestras máquinas y productos; el cliente solo necesita canilla y enchufe) o trayendo el vehículo con turno previo a nuestro domicilio en Venezuela 1659, Cipolletti, Río Negro.
+      </p>
 
-        <div itemProp="address" itemScope itemType="https://schema.org/PostalAddress">
-          <span itemProp="streetAddress">Venezuela 1659</span>, 
-          <span itemProp="addressLocality">Cipolletti</span>, 
-          <span itemProp="addressRegion">Río Negro</span>, 
-          <span itemProp="postalCode">8324</span>, 
-          <span itemProp="addressCountry">AR</span>.
-        </div>
+      <div itemProp="address" itemScope itemType="https://schema.org/PostalAddress">
+        <span itemProp="streetAddress">Venezuela 1659</span>,{' '}
+        <span itemProp="addressLocality">Cipolletti</span>,{' '}
+        <span itemProp="addressRegion">Río Negro</span>,{' '}
+        <span itemProp="postalCode">8324</span>,{' '}
+        <span itemProp="addressCountry">AR</span>.
+      </div>
 
-        <div>
-          <h2>Servicios Principales</h2>
-          <ul>
-            <li>Lavado Exterior Artesanal (Snow Foam pH neutro, llantas, secado sin rayas y cera líquida) - Desde $20.000 ARS</li>
-            <li>Detallado Interior (Aspirado profundo, pincelado de ranuras, consola y protector UV mate) - Desde $20.000 ARS</li>
-            <li>Limpieza de Techo (Espuma seca artesanal sin aflojar pegamento) - Desde $10.000 ARS</li>
-            <li>Limpieza de Tapizados de Tela (Inyección y extracción profunda desinfectante) - Desde $40.000 ARS</li>
-            <li>Nutrición de Cuero (Limpieza suave y cremas humectantes orgánicas) - Desde $30.000 ARS</li>
-          </ul>
-        </div>
+      <p>WhatsApp oficial: +54 9 299 576-0611.</p>
 
-        <div>
-          <h2>Turnos Online</h2>
-          <p>Reserva inmediata sin esperas en <a href="https://lyslavados.com/turnoexpress">https://lyslavados.com/turnoexpress</a></p>
-        </div>
-      </article>
-    </div>
+      <h3>Servicios Principales</h3>
+      <ul>
+        <li>Lavado Exterior (60 min) — Desde $20.000 ARS</li>
+        <li>Detallado Interior (60 min) — Desde $25.000 ARS</li>
+        <li>Combo Lavado Full (Exterior + Interior, 120 min) — Desde $45.000 ARS</li>
+        <li>Limpieza de Techo (45 min) — Desde $15.000 ARS</li>
+        <li>Tapizados de Tela (180 min) — $60.000 ARS</li>
+        <li>Tapizados de Cuero (45 min) — $30.000 ARS</li>
+        <li>Interior Completo de Tela (4 h 45 min)</li>
+        <li>Abono Mensual a Domicilio (2 visitas/mes en Cipolletti, viáticos bonificados) — Desde $60.000 ARS/mes</li>
+      </ul>
+    </aside>
   );
 };
-
